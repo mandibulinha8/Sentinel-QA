@@ -30,6 +30,25 @@ Lanza un job de exploración contra la URL de la aplicación. El explorador reco
 real y persiste en el **Knowledge Graph** páginas, estados, componentes, formularios, endpoints, reglas y
 elementos. La deduplicación y el churn se controlan por fingerprints.
 
+**Exploración autenticada:** la mayoría de las apps reales viven detrás de un login. Para explorar más allá
+de la superficie pública:
+
+1. **Guarda credenciales de testing** del proyecto (API `POST /api/projects/:id/credentials` o el formulario
+   de la sección Explorer): nombre, usuario/email y secreto. El secreto se cifra **AES-256-GCM en reposo**
+   (clave maestra: variable `SENTINELQA_MASTER_KEY` o archivo `master.key` generado en el data dir). Las
+   respuestas API nunca incluyen el secreto.
+2. **Lanza la exploración seleccionando la credencial** (dropdown "Credentials"). El job recibe solo el
+   `credentialId`; el servidor descifra el secreto en memoria y lo entrega al explorador.
+3. Si la página inicial tiene un formulario de login (campo `type=password`), el explorador **inicia sesión
+   de forma determinista** (rellena usuario/email + password con locators estrictos y verificados, envía el
+   formulario) y **continúa la exploración ya autenticado**: descubre dashboard, perfil y todo lo que exige
+   sesión. Si la sesión ya está activa o el login no cambia el estado, la exploración continúa sin fallar.
+
+**Garantías de seguridad:** el secreto nunca aparece en los parámetros persistidos del job, en los eventos,
+las trazas (`trace.jsonl`), los logs ni los nodos del Knowledge Graph. El login se intenta una sola vez y
+solo en el estado inicial; sin candidatos de locator únicos no se actúa (política estricta). El resultado
+del job reporta `login: { attempted, succeeded, reason? }`.
+
 ### 3. Grabación opcional (Recorder)
 
 Si prefieres capturar una interacción real: graba mientras navegas manualmente. El recorder identifica

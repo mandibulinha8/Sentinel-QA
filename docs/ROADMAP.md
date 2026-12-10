@@ -372,6 +372,20 @@ Tareas:
 2. ✅ Rendimiento de suite comparable a Playwright manual equivalente: `pnpm benchmark:performance` PASS
    (ratio compilada/manual < 2; la ejecución es Playwright nativo).
 
+### Ampliación 10.4 — Exploración autenticada
+
+- ✅ **Credenciales de testing cableadas**: el `CredentialsRepository` (db, secret AES-256-GCM vía CryptoBox,
+  previamente sin usar) se cablea en el server (rutas CRUD `/api/projects/:id/credentials`, el secreto nunca
+  se expone) y en `dev.ts` (clave maestra: env `SENTINELQA_MASTER_KEY` o `master.key` del data dir).
+- ✅ **Job `explore` con `credentialId`**: el handler resuelve la credencial del proyecto, la descifra en
+  memoria y la pasa al explorador. El secreto nunca se persiste ni se emite (params, eventos, trace, logs, KB).
+- ✅ **Explorer con login determinista**: si la observación inicial tiene un formulario con campo
+  `type=password`, rellena usuario/email + password con locators estrictos (testid > role+nombre > label > id
+  > atributo > css; unicidad verificada antes de actuar), envía y **continúa la exploración post-login**.
+  Login solo en el estado inicial, una vez; sin formulario o login sin efecto → continúa sin fallar.
+  `ExplorerResult.login = { attempted, succeeded, reason? }`.
+- ✅ **UI**: dropdown de credenciales + formulario de alta en Explorer; e2e cubre el flujo.
+
 ---
 
 ## Benchmark ERPNext (transversal, arranca en fase 3)

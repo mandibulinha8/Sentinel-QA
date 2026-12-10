@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -8,18 +8,46 @@ import { ErrorState, LoadingState, PageHeader } from "../components/States";
  * Application Explorer (instructions §7): launches a real exploration job
  * against a start URL. The job runs in the server process (real browser);
  * progress streams live through the Jobs section via SSE.
+ *
+ * Authenticated exploration (phase 10 extension): an optional project
+ * credential makes the explorer log in deterministically and continue from
+ * the authenticated state. Secrets are typed once into the server (encrypted
+ * at rest) and never displayed afterwards.
  */
 export function ExplorerPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.projects.list() });
 
   const [projectId, setProjectId] = useState("");
   const [startUrl, setStartUrl] = useState("");
+  const [credentialId, setCredentialId] = useState("");
   const [maxActions, setMaxActions] = useState("30");
   const [maxStates, setMaxStates] = useState("15");
   const [settleMs, setSettleMs] = useState("300");
 
   const selectedProjectId = projectId === "" ? (projects.data?.items[0]?.id ?? "") : projectId;
+
+  const credentials = useQuery({
+    queryKey: ["credentials", selectedProjectId],
+    queryFn: () => api.credentials.list(selectedProjectId),
+    enabled: selectedProjectId !== "",
+  });
+
+  const [newCredential, setNewCredential] = useState({ name: "", username: "", secret: "" });
+  const createCredential = useMutation({
+    mutationFn: () =>
+      api.credentials.create(selectedProjectId, {
+        name: newCredential.name,
+        username: newCredential.username === "" ? null : newCredential.username,
+        secret: newCredential.secret,
+      }),
+    onSuccess: (record) => {
+      void queryClient.invalidateQueries({ queryKey: ["credentials", selectedProjectId] });
+      setCredentialId(record.id);
+      setNewCredential({ name: "", username: "", secret: "" });
+    },
+  });
 
   const launch = useMutation({
     mutationFn: () =>
@@ -28,6 +56,7 @@ export function ExplorerPage() {
         projectId: selectedProjectId,
         params: {
           startUrl,
+          ...(credentialId !== "" ? { credentialId } : {}),
           maxActions: Number.parseInt(maxActions, 10) || undefined,
           maxStates: Number.parseInt(maxStates, 10) || undefined,
           settleMs: Number.parseInt(settleMs, 10) || undefined,
@@ -85,6 +114,74 @@ export function ExplorerPage() {
               value={startUrl}
               onChange={(event) => setStartUrl(event.target.value)}
             />
+
+            <label htmlFor="explore-credential">Credentials (optional — authenticated exploration)</label>
+            <select
+              id="explore-credential"
+              data-testid="explore-credential-select"
+              value={credentialId}
+              onChange={(event) => setCredentialId(event.target.value)}
+            >
+              <option value="">No login (anonymous)</option>
+              {(credentials.data?.items ?? []).map((credential) => (
+                <option key={credential.id} value={credential.id}>
+                  {credential.name}
+                  {credential.username !== null ? ` (${credential.username})` : ""}
+                </option>
+              ))}
+            </select>
+            <p className="muted" data-testid="explore-credential-hint">
+              When selected, the explorer logs in deterministically on the start page (if it has a login form)
+              and keeps exploring the authenticated area. The secret is encrypted at rest and never displayed
+              again.
+            </p>
+
+            <details data-testid="explore-credential-new">
+              <summary>Add a testing credential</summary>
+              <div className="form-row">
+                <div>
+                  <label htmlFor="cred-name">Name</label>
+                  <input
+                    id="cred-name"
+                    data-testid="cred-name-input"
+                    type="text"
+                    required
+                    value={newCredential.name}
+                    onChange={(event) => setNewCredential((prev) => ({ ...prev, name: event.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cred-username">Username / email</label>
+                  <input
+                    id="cred-username"
+                    data-testid="cred-username-input"
+                    type="text"
+                    value={newCredential.username}
+                    onChange={(event) => setNewCredential((prev) => ({ ...prev, username: event.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cred-secret">Secret</label>
+                  <input
+                    id="cred-secret"
+                    data-testid="cred-secret-input"
+                    type="password"
+                    required
+                    value={newCredential.secret}
+                    onChange={(event) => setNewCredential((prev) => ({ ...prev, secret: event.target.value }))}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="cred-create-button"
+                disabled={selectedProjectId === "" || createCredential.isPending || newCredential.name === "" || newCredential.secret === ""}
+                onClick={() => createCredential.mutate()}
+              >
+                {createCredential.isPending ? "Saving…" : "Save credential"}
+              </button>
+              {createCredential.isError && <ErrorState error={createCredential.error} />}
+            </details>
 
             <div className="form-row">
               <div>

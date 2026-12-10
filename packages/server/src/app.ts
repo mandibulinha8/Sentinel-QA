@@ -4,6 +4,7 @@ import { createLogger, type SentinelLogger } from "@sentinelqa/core";
 import Fastify, { type FastifyInstance } from "fastify";
 import { errorHandler } from "./errors.js";
 import { registerAiActivityRoutes } from "./routes/ai-activity.js";
+import { registerCredentialRoutes } from "./routes/credentials.js";
 import { registerEventRoutes } from "./routes/events.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { registerDesignRoutes } from "./routes/design.js";
@@ -61,6 +62,7 @@ export function createApp(deps: ServerDeps, options: CreateAppOptions = {}): Fas
   registerProjectRoutes(app, deps);
   registerJobRoutes(app, deps);
   registerAiActivityRoutes(app, deps);
+  registerCredentialRoutes(app, deps);
   registerEventRoutes(app, deps);
   registerKnowledgeRoutes(app, deps);
   registerRecordingRoutes(app, deps);

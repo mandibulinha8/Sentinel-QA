@@ -18,6 +18,7 @@ import { loadConfig } from "../packages/config/src/index.js";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createCredentialsRepository,
   createDesignRepository,
   createElementsRepository,
   createJobsRepository,
@@ -25,6 +26,8 @@ import {
   createProjectsRepository,
   createTestRunsRepository,
   createTestsRepository,
+  CryptoBox,
+  loadOrCreateMasterKey,
   migrate,
   openDatabase,
 } from "../packages/db/src/index.js";
@@ -61,6 +64,11 @@ async function main(): Promise<void> {
   const maintenance = createMaintenanceRepository(db);
   const testRuns = createTestRunsRepository(db);
 
+  // Testing credentials (phase 10 extension): secrets encrypted at rest with
+  // the master key (env SENTINELQA_MASTER_KEY or data/master.key).
+  const masterKey = loadOrCreateMasterKey(config.dataDir);
+  const credentials = createCredentialsRepository(db, new CryptoBox(masterKey.key));
+
   const jobManager = new JobManager({
     jobs,
     maxConcurrentJobs: config.budgets.maxConcurrentJobs,
@@ -82,8 +90,9 @@ async function main(): Promise<void> {
     });
   }
 
-  // Exploration job handler: deterministic core + optional AI reasoning.
-  registerExplorationHandler(jobManager, { db, aiService });
+  // Exploration job handler: deterministic core + optional AI reasoning +
+  // optional authenticated exploration (project credentials).
+  registerExplorationHandler(jobManager, { db, credentials, ...(aiService !== undefined ? { aiService } : {}) });
   // Recording job handler: live RecorderSession + conversion + persistence.
   registerRecordingHandler(jobManager, {
     db,
@@ -127,7 +136,7 @@ async function main(): Promise<void> {
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design, maintenance, testRuns },
+    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design, maintenance, testRuns, credentials },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();

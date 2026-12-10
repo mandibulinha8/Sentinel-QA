@@ -1,6 +1,7 @@
 import type { SentinelConfig } from "@sentinelqa/config";
 import type {
   AiCallsRepository,
+  CredentialsRepository,
   DesignRepository,
   ElementsRepository,
   JobsRepository,
@@ -33,6 +34,8 @@ export interface ServerDeps {
   maintenance?: MaintenanceRepository;
   /** Test execution persistence (runs + results); dashboard degrades when absent. */
   testRuns?: TestRunsRepository;
+  /** Testing credentials (secrets encrypted at rest); routes + authenticated exploration degrade when absent. */
+  credentials?: CredentialsRepository;
   logger?: SentinelLogger;
 }
 

@@ -2,11 +2,13 @@ import { hashCanonical, nowIso } from "@sentinelqa/core";
 import type { BrowserSession, NetworkEntry, ObservationSnapshot, SemanticElement } from "@sentinelqa/browser";
 import type { LocatorCandidate } from "@sentinelqa/elements";
 import { computeStateFingerprint, type KbRepository, type StateFingerprint } from "@sentinelqa/kb";
+import { attemptLogin } from "./login.js";
 import { classifyAction } from "./safety.js";
 import {
   explorerBudgetSchema,
   explorerSafetySchema,
   type ExplorerEvent,
+  type ExplorerLoginOutcome,
   type ExplorerOptions,
   type ExplorerResult,
 } from "./types.js";
@@ -149,6 +151,8 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
   let staleDetected = 0;
   let stoppedReason: ExplorerResult["stoppedReason"] = "completed";
   let stopReasonDetail: string | undefined;
+  /** Login outcome — present only when credentials were provided. */
+  let loginOutcome: ExplorerLoginOutcome | undefined;
   /** True while inside options.control.checkpoint(): its errors must propagate. */
   let controlError = false;
 
@@ -343,6 +347,45 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     const initialRecord = await recordObservation(initial);
     let currentStateId = initialRecord.stateId;
     let currentFingerprint = initialRecord.fingerprint;
+
+    // Authenticated exploration (phase 10 extension): ONE deterministic login
+    // on the initial state; when it changes the state, exploration continues
+    // from the authenticated state (the login state stays in the KB).
+    if (options.credentials !== undefined) {
+      const attempt = await attemptLogin(session, initial, options.credentials, settleMs, emit);
+      loginOutcome = attempt.outcome;
+      if (attempt.observation !== undefined) {
+        const afterFp = fingerprintOf(attempt.observation);
+        const changed = afterFp.hash !== initialRecord.fingerprint || attempt.observation.url !== initial.url;
+        const afterRecord = await recordObservation(attempt.observation);
+        kb.connectEdge({
+          projectId,
+          fromId: initialRecord.stateId,
+          toId: afterRecord.stateId,
+          kind: "transitions_to",
+          provenance: "observed",
+          metadata: { action: "login", new: afterRecord.isNew },
+        });
+        if (changed) {
+          loginOutcome = { attempted: true, succeeded: true };
+          currentStateId = afterRecord.stateId;
+          currentFingerprint = afterFp.hash;
+          emit({
+            type: "transition",
+            message: `login succeeded — exploring authenticated state at ${attempt.observation.url}`,
+            fingerprint: afterFp.hash,
+          });
+        } else {
+          loginOutcome = {
+            attempted: true,
+            succeeded: false,
+            reason: "state unchanged after login submit (credentials may be invalid)",
+          };
+          emit({ type: "state", message: "login did not change the state — continuing from the initial state" });
+        }
+      }
+    }
+
     frontier.push({ stateId: currentStateId, depth: 0 });
 
     while (frontier.length > 0) {
@@ -533,5 +576,6 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     durationMs: Date.now() - startedAt,
     stoppedReason,
     reason: stopReasonDetail,
+    ...(loginOutcome !== undefined ? { login: loginOutcome } : {}),
   };
 }

@@ -5,6 +5,7 @@ import { parseConfig } from "@sentinelqa/config";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createCredentialsRepository,
   createDesignRepository,
   createElementsRepository,
   createJobsRepository,
@@ -12,6 +13,7 @@ import {
   createProjectsRepository,
   createTestRunsRepository,
   createTestsRepository,
+  CryptoBox,
   migrate,
   openDatabase,
 } from "@sentinelqa/db";
@@ -328,8 +330,18 @@ describeMaybe("web UI (e2e)", () => {
     testRuns.addResult({ runId: dashboardRun.id, testId: "REC-UI-1", title: "Recorded login", status: "passed", durationMs: 1200 });
     testRuns.finishRun(dashboardRun.id, { status: "finished" });
 
+    // A testing credential so the Explorer page has real credential data (phase 10).
+    const credentials = createCredentialsRepository(db, new CryptoBox("ui-e2e-master-key-1234567890"));
+    credentials.create({
+      projectId: project.id,
+      name: "admin",
+      username: "admin@reference.local",
+      role: "administrator",
+      secret: "Admin#123",
+    });
+
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design, maintenance, testRuns },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design, maintenance, testRuns, credentials },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -721,5 +733,32 @@ describeMaybe("web UI (e2e)", () => {
     expect(Number(projectsStat)).toBeGreaterThanOrEqual(1);
     const testsStat = await page.getByTestId("stat-tests").locator(".summary-value").innerText();
     expect(Number(testsStat)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("manages testing credentials from the Explorer (phase 10 extension)", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/explorer`);
+    const select = page.getByTestId("explore-credential-select");
+    await select.waitFor({ timeout: 10_000 });
+    // The seeded credential is listed (anonymous option first).
+    await expect
+      .poll(async () => select.locator("option", { hasText: "admin" }).count(), { timeout: 10_000 })
+      .toBe(1);
+    expect(await select.locator("option").first().textContent()).toBe("No login (anonymous)");
+
+    // Create a new credential through the inline form.
+    await page.getByTestId("explore-credential-new").locator("summary").click();
+    await page.getByTestId("cred-name-input").fill("qa-user");
+    await page.getByTestId("cred-username-input").fill("qa@sentinel.dev");
+    await page.getByTestId("cred-secret-input").fill("qa-secret-123");
+    await page.getByTestId("cred-create-button").click();
+
+    // The new credential appears and is auto-selected; the secret is never shown.
+    await expect
+      .poll(async () => select.locator("option", { hasText: "qa-user (qa@sentinel.dev)" }).count(), { timeout: 10_000 })
+      .toBe(1);
+    await expect.poll(async () => select.inputValue(), { timeout: 10_000 }).not.toBe("");
+    const bodyText = await page.textContent("body");
+    expect(bodyText).not.toContain("qa-secret-123");
   });
 });

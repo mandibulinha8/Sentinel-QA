@@ -53,6 +53,28 @@ export interface ExplorerResult {
   stoppedReason: "completed" | "budget" | "stopped" | "error";
   reason?: string;
   error?: string;
+  /** Present only when credentials were provided for authenticated exploration. */
+  login?: ExplorerLoginOutcome;
+}
+
+/** Result of the (optional) deterministic login attempt on the initial state. */
+export interface ExplorerLoginOutcome {
+  attempted: boolean;
+  succeeded: boolean;
+  /** Why the login did not run / did not change the state (never contains secret values). */
+  reason?: string;
+}
+
+/**
+ * Project testing credentials for authenticated exploration. Values are used
+ * to fill login forms IN MEMORY ONLY: they must never be persisted in job
+ * params, emitted in events/traces, written to logs or stored in KB nodes.
+ */
+export interface ExplorerCredentials {
+  /** Value for username/email-like fields (optional; some logins are password-only). */
+  username?: string;
+  /** Value for the password field — required for a login attempt to happen. */
+  password: string;
 }
 
 export interface ExplorerEvent {
@@ -86,6 +108,13 @@ export interface ExplorerOptions {
   prioritize?: FrontierPrioritizer;
   /** Optional AI inference of each new state's purpose (stored as inferred metadata). */
   inferPurpose?: StatePurposeInferrer;
+  /**
+   * Optional project credentials: when the initial observation contains a login
+   * form (a password field), the explorer performs one deterministic login on
+   * the start state and continues exploring from the authenticated state.
+   * Values stay in memory only (never persisted/emitted/logged).
+   */
+  credentials?: ExplorerCredentials;
   /** Cooperative cancellation/abort checked between actions. */
   shouldStop?: () => boolean;
   /** Job-manager control point (pause/resume/cancel) between actions. */

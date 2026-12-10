@@ -335,6 +335,17 @@ algoritmo clásico elige frontera (profundidad, no visitado, acciones seguras) �
 local (propósito, funcionalidad, prioridad) → acción permitida por allowlist/presupuesto → se actualiza el KB →
 artifacts + eventos. Pause/resume/cancel en cada iteración.
 
+**Exploración autenticada (ampliación fase 10):** el job acepta `credentialId` opcional. El handler resuelve
+la credencial del proyecto (repositorio `credentials`, secret cifrado AES-256-GCM con CryptoBox), la descifra
+en memoria y la pasa al explorer — el secret **nunca** se persiste en params del job, ni se emite en eventos,
+trazas, logs ni nodos del KB. Si la observación inicial contiene un formulario con campo `type=password`, el
+explorer ejecuta un login determinista **una sola vez** (solo en el estado inicial): rellena los campos de
+usuario/email y password con heurísticas estrictas (locator testid > role+nombre > label > id > atributo name >
+css; verificación de unicidad `count === 1` antes de cada interacción; sin candidatos ambiguos no se actúa),
+envía el formulario y continúa la exploración desde el estado post-login. Si no hay formulario de login (sesión
+ya activa) o el login no cambia el estado, la exploración continua sin fallar. El resultado reporta
+`login: { attempted, succeeded, reason? }`.
+
 ### 5.2 Recording (fase 4)
 Sesión `record` en navegador headed → init-script captura interacciones → identificación semántica → registro en
 KB/elements → propuesta de IR (aserciones solo `observed` o añadidas por QA) → guardado como test IR o borrador.

@@ -12,6 +12,18 @@ export interface Project {
   updatedAt: string;
 }
 
+/** Testing credential (the secret is encrypted at rest and never returned). */
+export interface CredentialRecord {
+  id: string;
+  projectId: string;
+  environmentId: string | null;
+  name: string;
+  username: string | null;
+  role: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type JobStatus = "queued" | "running" | "paused" | "cancelling" | "cancelled" | "finished" | "failed";
 
 export interface JobRecord {
@@ -368,6 +380,17 @@ export const api = {
     create: (input: { name: string; description?: string | null }): Promise<Project> =>
       http("/api/projects", { method: "POST", body: JSON.stringify(input) }),
     remove: (id: string): Promise<void> => http(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  },
+  credentials: {
+    list: (projectId: string): Promise<{ items: CredentialRecord[] }> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/credentials`),
+    create: (
+      projectId: string,
+      input: { name: string; secret: string; username?: string | null; role?: string | null },
+    ): Promise<CredentialRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/credentials`, { method: "POST", body: JSON.stringify(input) }),
+    remove: (projectId: string, credentialId: string): Promise<void> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/credentials/${encodeURIComponent(credentialId)}`, { method: "DELETE" }),
   },
   jobs: {
     list: (filter: { status?: string; kind?: string; limit?: number } = {}): Promise<{ items: JobRecord[] }> => {
