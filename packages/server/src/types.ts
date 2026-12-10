@@ -1,5 +1,13 @@
 import type { SentinelConfig } from "@sentinelqa/config";
-import type { AiCallsRepository, DesignRepository, ElementsRepository, JobsRepository, ProjectsRepository, TestsRepository } from "@sentinelqa/db";
+import type {
+  AiCallsRepository,
+  DesignRepository,
+  ElementsRepository,
+  JobsRepository,
+  MaintenanceRepository,
+  ProjectsRepository,
+  TestsRepository,
+} from "@sentinelqa/db";
 import type { KbRepository } from "@sentinelqa/kb";
 import type { JobManager } from "@sentinelqa/runtime";
 import type { SentinelLogger } from "@sentinelqa/core";
@@ -20,6 +28,8 @@ export interface ServerDeps {
   elements?: ElementsRepository;
   /** Requirements + test cases persistence (phase 5+); routes degrade to 501. */
   design?: DesignRepository;
+  /** Repair proposal persistence + lifecycle (phase 9+); routes degrade to 501. */
+  maintenance?: MaintenanceRepository;
   logger?: SentinelLogger;
 }
 

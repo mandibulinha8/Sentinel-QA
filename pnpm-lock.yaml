@@ -514,6 +514,9 @@ importers:
       '@sentinelqa/kb':
         specifier: workspace:*
         version: link:../kb
+      '@sentinelqa/maintenance':
+        specifier: workspace:*
+        version: link:../maintenance
       '@sentinelqa/quality':
         specifier: workspace:*
         version: link:../quality

@@ -10,6 +10,7 @@ export { registerKnowledgeRoutes } from "./routes/knowledge.js";
 export { registerRecordingRoutes } from "./routes/recording.js";
 export { registerTestsRoutes } from "./routes/tests.js";
 export { registerDesignRoutes } from "./routes/design.js";
+export { registerMaintenanceRoutes } from "./routes/maintenance.js";
 export { registerExplorationHandler, explorationParamsSchema } from "./jobs/exploration.js";
 export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";
 export { registerDesignHandler, designParamsSchema } from "./jobs/design.js";
@@ -18,6 +19,8 @@ export { registerBuildHandler, buildParamsSchema } from "./jobs/build.js";
 export type { BuildJobDeps, BuildParams } from "./jobs/build.js";
 export { registerQualityHandler, qualityParamsSchema } from "./jobs/quality.js";
 export type { QualityJobDeps, QualityParams } from "./jobs/quality.js";
+export { registerMaintenanceHandler, maintenanceParamsSchema } from "./jobs/maintenance.js";
+export type { MaintenanceJobDeps, MaintenanceParams } from "./jobs/maintenance.js";
 export {
   registerRecordingHandler,
   recordingParamsSchema,

@@ -27,6 +27,7 @@
     "@sentinelqa/explorer": "workspace:*",
     "@sentinelqa/ir": "workspace:*",
     "@sentinelqa/kb": "workspace:*",
+    "@sentinelqa/maintenance": "workspace:*",
     "@sentinelqa/quality": "workspace:*",
     "@sentinelqa/recorder": "workspace:*",
     "@sentinelqa/runner": "workspace:*",

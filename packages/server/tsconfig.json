@@ -21,6 +21,7 @@
     { "path": "../builder" },
     { "path": "../compiler" },
     { "path": "../quality" },
+    { "path": "../maintenance" },
     { "path": "../runner" },
     { "path": "../ir" },
     { "path": "../runtime" }

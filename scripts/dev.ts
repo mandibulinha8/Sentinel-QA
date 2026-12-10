@@ -21,6 +21,7 @@ import {
   createDesignRepository,
   createElementsRepository,
   createJobsRepository,
+  createMaintenanceRepository,
   createProjectsRepository,
   createTestsRepository,
   migrate,
@@ -34,6 +35,7 @@ import { registerRecordingHandler } from "../packages/server/src/jobs/recording.
 import { registerDesignHandler } from "../packages/server/src/jobs/design.js";
 import { registerBuildHandler } from "../packages/server/src/jobs/build.js";
 import { registerQualityHandler } from "../packages/server/src/jobs/quality.js";
+import { registerMaintenanceHandler } from "../packages/server/src/jobs/maintenance.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -55,6 +57,7 @@ async function main(): Promise<void> {
     ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
     forbidFragile: config.locatorPolicy.forbidFragile,
   });
+  const maintenance = createMaintenanceRepository(db);
 
   const jobManager = new JobManager({
     jobs,
@@ -109,11 +112,20 @@ async function main(): Promise<void> {
       forbidFragile: config.locatorPolicy.forbidFragile,
     },
   });
+  // Maintenance job handler: diagnose failures + create reviewable repair proposals.
+  registerMaintenanceHandler(jobManager, {
+    db,
+    policy: {
+      enabledStrategies: config.locatorPolicy.enabledStrategies,
+      ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
+      forbidFragile: config.locatorPolicy.forbidFragile,
+    },
+  });
 
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design },
+    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design, maintenance },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();
