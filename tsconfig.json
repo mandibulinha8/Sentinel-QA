@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/elements" },
     { "path": "packages/kb" },
+    { "path": "packages/explorer" },
     { "path": "packages/config" },
     { "path": "packages/ai" },
     { "path": "packages/runtime" },

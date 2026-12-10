@@ -97,6 +97,8 @@ export interface KbRepository {
   upsertNode(input: UpsertNodeInput): UpsertNodeResult;
   getNode(id: string): KbNode | undefined;
   findByFingerprint(projectId: string | null, kind: KbNodeKind, fingerprint: string): KbNode | undefined;
+  /** All nodes of a kind sharing one url_pattern (state churn detection). */
+  findByUrlPattern(projectId: string, kind: KbNodeKind, urlPattern: string): KbNode[];
   listNodes(filter?: ListNodesFilter): KbNode[];
   countNodes(filter?: Omit<ListNodesFilter, "limit" | "offset">): number;
   connectEdge(input: ConnectEdgeInput): ConnectEdgeResult;
@@ -200,6 +202,13 @@ export function createKbRepository(db: DatabaseSync): KbRepository {
     findByFingerprint(projectId, kind, fingerprint) {
       const row = selectNode("project_id IS ? AND kind = ? AND fingerprint = ?", [projectId, kind, fingerprint]);
       return row === undefined ? undefined : toNode(row);
+    },
+    findByUrlPattern(projectId, kind, urlPattern) {
+      checkKind(kind);
+      const rows = db
+        .prepare("SELECT * FROM kb_nodes WHERE project_id = ? AND kind = ? AND url_pattern = ? ORDER BY created_at ASC")
+        .all(projectId, kind, urlPattern) as unknown as NodeRow[];
+      return rows.map(toNode);
     },
     listNodes(filter = {}) {
       const where: string[] = [];

@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+/** Explorer contracts (instructions §7, ADR-0005/0007). */
+
+export const explorerBudgetSchema = z.object({
+  /** Maximum number of actions (clicks/form submissions) executed. */
+  maxActions: z.number().int().positive().default(60),
+  /** Maximum wall-clock duration in milliseconds. */
+  maxDurationMs: z.number().int().positive().default(120_000),
+  /** Maximum number of distinct states to visit. */
+  maxStates: z.number().int().positive().default(25),
+  /** Maximum depth of the DFS frontier from the start state. */
+  maxDepth: z.number().int().positive().default(6),
+});
+export type ExplorerBudget = z.infer<typeof explorerBudgetSchema>;
+
+export const explorerSafetySchema = z.object({
+  /** Only navigate within these origins (default: the start URL origin). */
+  allowedOrigins: z.array(z.string().min(1)).optional(),
+  /** Action name/id substrings that mark an element destructive (case-insensitive). */
+  destructivePatterns: z.array(z.string().min(1)).default([
+    "delete",
+    "remove",
+    "erase",
+    "drop",
+    "logout",
+    "log out",
+    "sign out",
+    "destroy",
+    "purge",
+    "reset password",
+    "eliminar",
+    "borrar",
+    "cerrar sesión",
+  ]),
+  /** When true, destructive actions are allowed (default false — authorization gate). */
+  allowDestructive: z.boolean().default(false),
+  /** Roles considered safe to activate during exploration. */
+  activatableRoles: z
+    .array(z.string().min(1))
+    .default(["button", "link", "checkbox", "switch", "tab", "menuitem", "option", "summary"]),
+});
+export type ExplorerSafety = z.infer<typeof explorerSafetySchema>;
+
+export interface ExplorerResult {
+  statesVisited: number;
+  actionsExecuted: number;
+  actionsSkipped: number;
+  endpointsObserved: number;
+  /** States marked stale because the same URL now yields a different fingerprint. */
+  staleDetected: number;
+  durationMs: number;
+  stoppedReason: "completed" | "budget" | "stopped" | "error";
+  reason?: string;
+  error?: string;
+}
+
+export interface ExplorerEvent {
+  at: string;
+  type:
+    | "state"
+    | "transition"
+    | "action"
+    | "skipped"
+    | "endpoint"
+    | "budget"
+    | "error";
+  message: string;
+  /** State fingerprint when relevant. */
+  fingerprint?: string;
+  /** Action name when relevant. */
+  action?: string;
+}
+
+export interface ExplorerOptions {
+  projectId: string;
+  startUrl: string;
+  budget?: Partial<ExplorerBudget>;
+  safety?: Partial<ExplorerSafety>;
+  /** Fingerprint noise configuration forwarded to the KB fingerprinter. */
+  fingerprint?: {
+    ignoreQueryParams?: readonly string[];
+    ignorePatterns?: readonly string[];
+  };
+  /** Optional semantic reasoner (AI) used to prioritize the frontier. */
+  prioritize?: FrontierPrioritizer;
+  /** Cooperative cancellation/abort checked between actions. */
+  shouldStop?: () => boolean;
+  onEvent?: (event: ExplorerEvent) => void;
+  /** Milliseconds to wait after an action for the UI to settle. */
+  settleMs?: number;
+}
+
+/**
+ * Semantic prioritizer hook: given the current observation and the candidate
+ * actions, returns an ordering (or filtered subset). Pure function of the
+ * observation — the explorer never executes actions the reasoner invents
+ * (instructions §19: the model prioritizes, algorithms execute).
+ */
+export type FrontierPrioritizer = (input: {
+  url: string;
+  title: string;
+  candidates: Array<{ key: string; role: string | null; name: string | null; testId: string | null }>;
+}) => Array<{ key: string }>;

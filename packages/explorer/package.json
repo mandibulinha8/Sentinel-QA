@@ -1,0 +1,24 @@
+{
+  "name": "@sentinelqa/explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hybrid AI explorer: bounded DFS frontier over real browser states with safety policies, budgets, KB persistence and deterministic state recovery (instructions §7).",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/browser": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/kb": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

@@ -332,6 +332,24 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/explorer:
+    dependencies:
+      '@sentinelqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
+      '@sentinelqa/kb':
+        specifier: workspace:*
+        version: link:../kb
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/ir:
     dependencies:
       '@sentinelqa/core':
