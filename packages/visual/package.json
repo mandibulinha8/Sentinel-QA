@@ -1,0 +1,25 @@
+{
+  "name": "@sentinelqa/visual",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Visual grounding (instructions §6): decoupled adapters normalize screenshot+description responses to a common bbox, coordinates are reconciled to the DOM (elementFromPoint, DPR/viewport/scroll/iframes/scaling), semantic identity + stable locator resolved, DOM preferred over coordinates.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/browser": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
+    "@sentinelqa/recorder": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

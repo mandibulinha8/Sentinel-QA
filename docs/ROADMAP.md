@@ -269,14 +269,34 @@ Tareas:
 
 ## Fase 7 — Visual Grounding
 
-Tareas: ⬜ adapter genérico de visual grounding (entrada: screenshot+descripción; salida normalizada: bbox),
-adaptador Liquid Fusion configurable, coordinación coordenada→DOM (elementFromPoint, DPR, viewport, scroll,
-iframes, escalado), identidad semántica + locator estable + registro, marca de tests visual-dependientes,
-interacción por coordenadas solo para canvas/excepciones explícitas.
+- ✅ `@sentinelqa/visual`: adapter genérico configurable (entrada screenshot+descripción → salida bbox
+  normalizada; mapeo de campos por dot-paths, layouts xywh/x1y1x2y2, espacios normalized-1000/percent/
+  absolute — nunca se asume un formato de respuesta concreto). Preset `LiquidFusionAdapter` configurable
+  (campos, espacio de coordenadas, token bearer por env). `SimulatedVisualAdapter` determinista para CI
+  (semántica de script tipo SimulatedProvider).
+- ✅ Coordinación coordenada→DOM pura y testeable: DPR, viewport, scroll (full-page document↔client),
+  escalado de imágenes y traducción de offsets de iframes (`elementFromPoint` recursivo same-origin con
+  captura semántica in-page + shim `__name`).
+- ✅ Identidad semántica + locator estable reutilizando la lógica del recorder (`buildCandidates`,
+  `deriveLogicalId`); registro en el Element Registry (procedencia `ai`/"Located via visual grounding";
+  objetivos sin locator se registran con candidato `ai`/`grounding: visual` — nunca resoluble en runtime).
+- ✅ Política DOM-first: `visualDependencyFor` exige interacción por coordenadas solo cuando no existe
+  alternativa DOM razonable (canvas sin locator, elementos sin identidad); `BrowserSession.
+  clickAtViewportPoint` requiere razón explícita.
+- ✅ Marca de tests visual-dependientes: tag `visual-dependent` + nota en metadata, aditivo e idempotente,
+  que nunca altera pasos ni aserciones.
+- ✅ Reference-app: pad de firma en canvas (sin testid — objetivo legítimo de grounding visual).
 
-**Criterios de aceptación:** con modelo real (o simulador determinista de coordenadas en CI), descripción de
-elemento en canvas devuelve coordenadas dentro del bbox real; tests marcados como visual-dependent; fallback a
-DOM cuando existe alternativa.
+**Criterios de aceptación:**
+1. ✅ Con el simulador determinista de coordenadas (CI), la descripción del canvas devuelve coordenadas
+   dentro del bbox real (`pnpm acceptance:phase7`: punto grounded dentro del rect del canvas;
+   `elementFromPoint` resuelve el `<canvas>` real).
+2. ✅ Tests marcados como visual-dependent: veredicto `canvas-region`/`no-stable-locator` + marcado de la
+   IR con el tag (pasos/aserciones inmutables).
+3. ✅ Fallback a DOM cuando existe alternativa: el botón con testid grounded resuelve candidatos DOM
+   (testid) y `dependency.required=false`; la identidad registrada queda reutilizable en el registry.
+4. ✅ Adapter Liquid Fusion configurable normaliza una respuesta HTTP real (servidor local simulado)
+   end-to-end (bbox + confianza).
 
 ---
 

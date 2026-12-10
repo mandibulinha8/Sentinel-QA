@@ -497,6 +497,27 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/visual:
+    dependencies:
+      '@sentinelqa/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
+      '@sentinelqa/ir':
+        specifier: workspace:*
+        version: link:../ir
+      '@sentinelqa/recorder':
+        specifier: workspace:*
+        version: link:../recorder
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

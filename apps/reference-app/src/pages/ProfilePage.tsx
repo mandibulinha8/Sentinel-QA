@@ -1,4 +1,5 @@
 import { useAuth } from "../auth";
+import { SignaturePad } from "../components/SignaturePad";
 
 interface ProfilePageProps {
   onNavigate: (route: "dashboard") => void;
@@ -45,6 +46,8 @@ export function ProfilePage({ onNavigate }: ProfilePageProps) {
           className="frame"
         />
       </section>
+
+      <SignaturePad />
     </main>
   );
 }

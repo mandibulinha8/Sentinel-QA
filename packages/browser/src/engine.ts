@@ -97,6 +97,22 @@ export class BrowserSession {
   }
 
   /**
+   * Coordinate-based interaction — the EXPLICIT exception of instructions
+   * §6: allowed only when no reasonable DOM alternative exists (canvas
+   * regions, locator-less targets). Requires an explicit reason (the visual
+   * dependency verdict); callers must mark affected tests as visual-dependent
+   * since coordinate interactions are potentially less reproducible.
+   */
+  async clickAtViewportPoint(point: { x: number; y: number }, options: { reason: string }): Promise<void> {
+    if (options.reason.trim() === "") {
+      throw new Error(
+        "Coordinate interaction requires an explicit reason: it is only allowed when no DOM alternative exists (instructions §6)",
+      );
+    }
+    await this.page.mouse.click(point.x, point.y);
+  }
+
+  /**
    * Semantic snapshot of the main frame: interactive elements with role,
    * accessible name, test ids, values and boxes (fed to the Knowledge Base
    * and the element registry in later phases).
