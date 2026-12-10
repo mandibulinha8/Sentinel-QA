@@ -1,0 +1,21 @@
+{
+  "name": "@sentinelqa/kb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Application Knowledge Base: relational graph (nodes/edges) with provenance, layered state fingerprints, deduplication, staleness and selective context retrieval (ADR-0005).",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

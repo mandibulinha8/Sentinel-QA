@@ -17,6 +17,7 @@ export type IdPrefix =
   | "cred" // credential
   | "req" // requirement
   | "nd" // knowledge node
+  | "kbe" // knowledge edge
   | "el" // element
   | "tc" // test case
   | "tst" // test (IR)

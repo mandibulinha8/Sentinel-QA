@@ -31,6 +31,7 @@ describe("migrate", () => {
         "0003_elements",
         "0004_test_runs",
         "0005_ai_calls",
+        "0006_knowledge",
       ]);
 
       const second = migrate(db);
@@ -51,6 +52,8 @@ describe("migrate", () => {
         "test_runs",
         "test_results",
         "ai_calls",
+        "kb_nodes",
+        "kb_edges",
       ]) {
         expect(tables, table).toContain(table);
       }
@@ -60,6 +63,7 @@ describe("migrate", () => {
         "0003_elements",
         "0004_test_runs",
         "0005_ai_calls",
+        "0006_knowledge",
       ]);
     } finally {
       closeDatabase(db);

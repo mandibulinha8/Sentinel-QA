@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/core" },
     { "path": "packages/elements" },
+    { "path": "packages/kb" },
     { "path": "packages/config" },
     { "path": "packages/ai" },
     { "path": "packages/runtime" },
