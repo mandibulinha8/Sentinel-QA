@@ -32,6 +32,7 @@ import { createApp } from "../packages/server/src/app.js";
 import { registerExplorationHandler } from "../packages/server/src/jobs/exploration.js";
 import { registerRecordingHandler } from "../packages/server/src/jobs/recording.js";
 import { registerDesignHandler } from "../packages/server/src/jobs/design.js";
+import { registerBuildHandler } from "../packages/server/src/jobs/build.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -88,6 +89,16 @@ async function main(): Promise<void> {
   });
   // Design job handler: ingestion + deterministic techniques + optional AI.
   registerDesignHandler(jobManager, { db, ...(aiService !== undefined ? { aiService } : {}) });
+  // Build job handler: approved cases → IR → compile → execute + bounded correction.
+  registerBuildHandler(jobManager, {
+    db,
+    policy: {
+      enabledStrategies: config.locatorPolicy.enabledStrategies,
+      ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
+      forbidFragile: config.locatorPolicy.forbidFragile,
+    },
+    ...(aiService !== undefined ? { aiService } : {}),
+  });
 
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));

@@ -18,6 +18,9 @@
     { "path": "../explorer" },
     { "path": "../recorder" },
     { "path": "../designer" },
+    { "path": "../builder" },
+    { "path": "../compiler" },
+    { "path": "../runner" },
     { "path": "../ir" },
     { "path": "../runtime" }
   ]

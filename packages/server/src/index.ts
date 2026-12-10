@@ -14,6 +14,8 @@ export { registerExplorationHandler, explorationParamsSchema } from "./jobs/expl
 export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";
 export { registerDesignHandler, designParamsSchema } from "./jobs/design.js";
 export type { DesignJobDeps, DesignParams } from "./jobs/design.js";
+export { registerBuildHandler, buildParamsSchema } from "./jobs/build.js";
+export type { BuildJobDeps, BuildParams } from "./jobs/build.js";
 export {
   registerRecordingHandler,
   recordingParamsSchema,

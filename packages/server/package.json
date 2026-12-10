@@ -17,16 +17,19 @@
   "dependencies": {
     "@sentinelqa/ai": "workspace:*",
     "@sentinelqa/browser": "workspace:*",
+    "@sentinelqa/builder": "workspace:*",
+    "@sentinelqa/compiler": "workspace:*",
     "@sentinelqa/config": "workspace:*",
     "@sentinelqa/core": "workspace:*",
     "@sentinelqa/db": "workspace:*",
     "@sentinelqa/designer": "workspace:*",
     "@sentinelqa/elements": "workspace:*",
     "@sentinelqa/explorer": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
     "@sentinelqa/kb": "workspace:*",
     "@sentinelqa/recorder": "workspace:*",
+    "@sentinelqa/runner": "workspace:*",
     "@sentinelqa/runtime": "workspace:*",
-    "@sentinelqa/ir": "workspace:*",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"
   }

@@ -451,6 +451,12 @@ importers:
       '@sentinelqa/browser':
         specifier: workspace:*
         version: link:../browser
+      '@sentinelqa/builder':
+        specifier: workspace:*
+        version: link:../builder
+      '@sentinelqa/compiler':
+        specifier: workspace:*
+        version: link:../compiler
       '@sentinelqa/config':
         specifier: workspace:*
         version: link:../config
@@ -478,6 +484,9 @@ importers:
       '@sentinelqa/recorder':
         specifier: workspace:*
         version: link:../recorder
+      '@sentinelqa/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@sentinelqa/runtime':
         specifier: workspace:*
         version: link:../runtime
