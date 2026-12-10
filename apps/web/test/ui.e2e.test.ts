@@ -8,6 +8,7 @@ import {
   createDesignRepository,
   createElementsRepository,
   createJobsRepository,
+  createMaintenanceRepository,
   createProjectsRepository,
   createTestsRepository,
   migrate,
@@ -15,7 +16,7 @@ import {
 } from "@sentinelqa/db";
 import { JobManager } from "@sentinelqa/runtime";
 import { createKbRepository } from "@sentinelqa/kb";
-import { createApp, registerBuildHandler, registerDesignHandler } from "@sentinelqa/server";
+import { createApp, registerBuildHandler, registerDesignHandler, registerMaintenanceHandler } from "@sentinelqa/server";
 import { chromium, type Browser, type Page } from "playwright";
 
 /**
@@ -290,9 +291,38 @@ describeMaybe("web UI (e2e)", () => {
         forbidFragile: true,
       },
     });
+    // Maintenance job handler + a seeded repair proposal (phase 9).
+    registerMaintenanceHandler(manager, {
+      db,
+      policy: {
+        enabledStrategies: ["testid", "role", "label", "id", "attribute", "css"],
+        ambiguityPolicy: "flag",
+        forbidFragile: true,
+      },
+    });
+    const maintenance = createMaintenanceRepository(db);
+    maintenance.createProposal({
+      id: "prop_ui_1",
+      projectId: project.id,
+      testId: "REC-UI-1",
+      category: "locator_changed",
+      kind: "element_candidates",
+      elementLogicalId: "login.submit",
+      confidence: 0.8,
+      diagnosis: {
+        category: "locator_changed",
+        confidence: 0.8,
+        explanation: "The element could not be located with its registered candidates (locator changed).",
+        evidence: { error: "locator resolved to 0 elements" },
+      },
+      original: { candidates: [{ candidate: { strategy: "testid", value: "login.submit" }, meta: { rank: 0 } }] },
+      candidate: { candidates: [{ candidate: { strategy: "testid", value: "login.signIn" }, meta: { rank: 1 } }] },
+      changes: [{ path: "candidates", before: ["login.submit"], after: ["login.signIn"] }],
+      affectedTests: ["REC-UI-1"],
+    });
 
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design, maintenance },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -617,5 +647,57 @@ describeMaybe("web UI (e2e)", () => {
     const source = await page.getByTestId("code-preview").innerText();
     expect(source).toContain("@playwright/test");
     expect(source).toContain("ctx.page.goto");
+  });
+
+  it("reviews a repair proposal and drives its lifecycle (approve → apply → revert)", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/maintenance`);
+    await page.getByTestId("maintenance-table").waitFor({ timeout: 10_000 });
+
+    // The seeded locator proposal is listed as proposed.
+    const row = page.getByTestId("maintenance-row").filter({ hasText: "prop_ui_1" });
+    await row.waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("maintenance-status-prop_ui_1").innerText()).toBe("proposed");
+
+    // Open the detail: diagnosis + the original failure are always visible.
+    await row.click();
+    await page.getByTestId("maintenance-detail").waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("proposal-original-error").innerText()).toContain("resolved to 0 elements");
+
+    // Apply is disabled until approved (lifecycle enforcement in the UI).
+    expect(await page.getByTestId("proposal-apply").isEnabled()).toBe(false);
+    await page.getByTestId("proposal-approve").click();
+    await page
+      .getByTestId("maintenance-status-prop_ui_1")
+      .filter({ hasText: "approved" })
+      .waitFor({ timeout: 10_000 });
+
+    // Apply mutates the Element Registry candidates.
+    await page.getByTestId("proposal-apply").click();
+    await page
+      .getByTestId("maintenance-status-prop_ui_1")
+      .filter({ hasText: "applied" })
+      .waitFor({ timeout: 10_000 });
+    const elementsRes = await page.request.get(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/elements`);
+    const elementsBody = (await elementsRes.json()) as {
+      items: Array<{ logicalId: string; candidates: Array<{ candidate: { value?: unknown } }> }>;
+    };
+    const submit = elementsBody.items.find((item) => item.logicalId === "login.submit");
+    expect(submit).toBeDefined();
+    expect(submit!.candidates.some((candidate) => candidate.candidate.value === "login.signIn")).toBe(true);
+
+    // Revert restores the original candidates.
+    await page.getByTestId("proposal-revert").click();
+    await page
+      .getByTestId("maintenance-status-prop_ui_1")
+      .filter({ hasText: "reverted" })
+      .waitFor({ timeout: 10_000 });
+    const elementsRes2 = await page.request.get(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/elements`);
+    const elementsBody2 = (await elementsRes2.json()) as {
+      items: Array<{ logicalId: string; candidates: Array<{ candidate: { value?: unknown } }> }>;
+    };
+    const submit2 = elementsBody2.items.find((item) => item.logicalId === "login.submit");
+    expect(submit2!.candidates.some((candidate) => candidate.candidate.value === "login.submit")).toBe(true);
+    expect(submit2!.candidates.some((candidate) => candidate.candidate.value === "login.signIn")).toBe(false);
   });
 });

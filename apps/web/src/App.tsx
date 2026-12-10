@@ -8,6 +8,7 @@ import { ExplorerPage } from "./pages/ExplorerPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
 import { JobsPage } from "./pages/JobsPage";
 import { KnowledgeGraphPage } from "./pages/KnowledgeGraphPage";
+import { MaintenancePage } from "./pages/MaintenancePage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RecordingPage } from "./pages/RecordingPage";
 import { RequirementsPage } from "./pages/RequirementsPage";
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { to: "/build", label: "Builder" },
   { to: "/tests", label: "Tests" },
   { to: "/graph", label: "Knowledge Graph" },
+  { to: "/maintenance", label: "Maintenance" },
   { to: "/jobs", label: "Jobs" },
   { to: "/ai-activity", label: "AI Activity" },
   { to: "/settings", label: "Settings" },
@@ -86,7 +88,7 @@ function Layout({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="sidebar-footer">Phase 6 · builder + bounded correction</div>
+        <div className="sidebar-footer">Phase 9 · intelligent maintenance</div>
       </aside>
       <main className="content">{children}</main>
     </div>
@@ -111,6 +113,7 @@ export function App() {
             <Route path="/tests" element={<TestsPage />} />
             <Route path="/tests/:projectId/:testId" element={<TestDetailPage />} />
             <Route path="/graph" element={<KnowledgeGraphPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:id" element={<JobDetailPage />} />
             <Route path="/ai-activity" element={<AiActivityPage />} />

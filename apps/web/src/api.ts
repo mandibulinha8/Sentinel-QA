@@ -221,6 +221,30 @@ export interface ElementSummary {
   candidates: Array<{ candidate: { strategy: string; value: unknown }; meta: { source?: string } }>;
 }
 
+// -- Intelligent Maintenance (phase 9) ----------------------------------------
+
+export type ProposalStatus = "proposed" | "approved" | "rejected" | "applied" | "reverted";
+export type RepairKind = "element_candidates" | "test_timing";
+
+export interface RepairProposalRecord {
+  id: string;
+  projectId: string;
+  testId: string;
+  category: string;
+  kind: RepairKind;
+  elementLogicalId: string | null;
+  confidence: number;
+  status: ProposalStatus;
+  diagnosis: unknown;
+  original: unknown;
+  candidate: unknown;
+  changes: unknown;
+  affectedTests: string[];
+  validation: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AssertionInput {
   target: { element?: string } | { url?: true } | { title?: true };
   check: string;
@@ -265,10 +289,14 @@ export class ApiRequestError extends Error {
 }
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
+  // Only set the JSON content type when there is a body: Fastify rejects an
+  // empty body declared as application/json (bodyless POSTs like approve/
+  // reject/revert/cancel must not carry the header).
+  const headers: Record<string, string> = { ...((init?.headers ?? {}) as Record<string, string>) };
+  if (init?.body !== undefined && headers["content-type"] === undefined) {
+    headers["content-type"] = "application/json";
+  }
+  const response = await fetch(path, { ...init, headers });
   if (response.status === 204) return undefined as T;
   const body = (await response.json()) as T | { error: ApiError };
   if (!response.ok) {
@@ -386,6 +414,37 @@ export const api = {
       http(`/api/projects/${encodeURIComponent(projectId)}/test-cases/${encodeURIComponent(caseId)}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
+      }),
+  },
+  maintenance: {
+    list: (
+      projectId: string,
+      filter: { status?: ProposalStatus; testId?: string } = {},
+    ): Promise<{ items: RepairProposalRecord[] }> => {
+      const query = new URLSearchParams();
+      if (filter.status) query.set("status", filter.status);
+      if (filter.testId) query.set("testId", filter.testId);
+      const suffix = query.toString();
+      return http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    get: (projectId: string, proposalId: string): Promise<RepairProposalRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}`),
+    approve: (projectId: string, proposalId: string): Promise<RepairProposalRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}/approve`, {
+        method: "POST",
+      }),
+    reject: (projectId: string, proposalId: string): Promise<RepairProposalRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}/reject`, {
+        method: "POST",
+      }),
+    apply: (projectId: string, proposalId: string, validation?: unknown): Promise<RepairProposalRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}/apply`, {
+        method: "POST",
+        ...(validation !== undefined ? { body: JSON.stringify({ validation }) } : {}),
+      }),
+    revert: (projectId: string, proposalId: string): Promise<RepairProposalRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}/revert`, {
+        method: "POST",
       }),
   },
 };
