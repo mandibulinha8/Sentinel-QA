@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+﻿import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDatabase, createProjectsRepository, migrate, openDatabase } from "@sentinelqa/db";
 import { BrowserEngine, type BrowserSession } from "@sentinelqa/browser";
@@ -46,6 +46,59 @@ const PAGES: Record<string, string> = {
       <button type="submit" data-testid="login.submit">Sign in</button>
     </form>
     <a href="/" data-testid="nav.home">Home</a>
+  </body></html>`,
+  "/panel": `<!doctype html><html><head><title>Panel</title></head><body>
+    <h1>Panel</h1>
+    <button data-testid="open.dialog">Open dialog</button>
+    <button data-testid="panel.toggle">Toggle panel</button>
+    <div id="dialog" hidden>
+      <h2>Dialog</h2>
+      <button data-testid="dialog.close">Close</button>
+    </div>
+    <div id="panel" hidden>
+      <h2>Panel</h2>
+      <button data-testid="panel.close">Close panel</button>
+    </div>
+    <script>
+      document.querySelector('[data-testid="open.dialog"]').addEventListener("click", () => {
+        document.getElementById("dialog").hidden = false;
+      });
+      document.querySelector('[data-testid="dialog.close"]').addEventListener("click", () => {
+        document.getElementById("dialog").hidden = true;
+      });
+      document.querySelector('[data-testid="panel.toggle"]').addEventListener("click", () => {
+        const panel = document.getElementById("panel");
+        panel.hidden = !panel.hidden;
+      });
+      document.querySelector('[data-testid="panel.close"]').addEventListener("click", () => {
+        document.getElementById("panel").hidden = true;
+      });
+    </script>
+  </body></html>`,
+  "/hash": `<!doctype html><html><head><title>Hash fixture</title></head><body>
+    <h1>Hash routing</h1>
+    <a href="#panel" data-testid="nav.hashpanel">Show panel via hash</a>
+    <div id="panel" hidden>
+      <h2>Hash panel</h2>
+      <a href="#/" data-testid="nav.hashhome">Back to hash home</a>
+    </div>
+    <script>
+      function applyHash() {
+        document.getElementById("panel").hidden = window.location.hash !== "#panel";
+      }
+      window.addEventListener("hashchange", applyHash);
+      applyHash();
+    </script>
+  </body></html>`,
+  "/slow": `<!doctype html><html><head><title>Slow</title></head><body>
+    <h1>Slow</h1>
+    <button data-testid="slow.instant">Instant action</button>
+    <div id="late"></div>
+    <script>
+      setTimeout(() => {
+        document.getElementById("late").innerHTML = '<button data-testid="slow.late">Late action</button>';
+      }, 200);
+    </script>
   </body></html>`,
 };
 
@@ -154,6 +207,88 @@ describeMaybe("AI explorer (e2e)", () => {
     expect(events.some((event) => event.type === "transition")).toBe(true);
   });
 
+  it("recovers same-URL states with a real reload so siblings are never lost (phase 10.5)", async () => {
+    // The fixture is reached through a HASH url (#/panel): navigating to an
+    // identical URL (same fragment) is a same-document no-op â€” unlike plain
+    // URLs, where goto performs a real navigation. An open dialog therefore
+    // keeps the DOM in a different state, and recovery must fall back to a
+    // real reload to restore the canonical state (its untried siblings would
+    // otherwise be lost).
+    //
+    // Run 1 (fresh states): discovers base + dialog + panel states.
+    const session1 = await freshSession();
+    const run1 = await explore(session1, kb, {
+      projectId,
+      startUrl: `${baseUrl}/panel#/panel`,
+      settleMs: 60,
+      budget: { maxActions: 8, maxStates: 8, maxDurationMs: 60_000 },
+    });
+    await session1.close();
+    expect(run1.statesVisited).toBeGreaterThanOrEqual(3); // base + dialog + panel
+    expect(run1.actionsExecuted).toBeGreaterThanOrEqual(2);
+
+    // Run 2 (states known from run 1): clicking "Open dialog" leads to a KNOWN
+    // state, so the base state is re-enqueued while the dialog is open on the
+    // SAME url. Navigation to the recorded URL is a same-document no-op; the
+    // reload-based recovery must restore the canonical base state so the base
+    // state's remaining sibling ("Toggle panel") is still executed. Without
+    // the fix the base state was declared transient and run 2 stopped after
+    // exactly one action.
+    const session2 = await freshSession();
+    const run2Events: ExplorerEvent[] = [];
+    const run2 = await explore(session2, kb, {
+      projectId,
+      startUrl: `${baseUrl}/panel#/panel`,
+      settleMs: 60,
+      budget: { maxActions: 8, maxStates: 8, maxDurationMs: 60_000 },
+      onEvent: (event) => run2Events.push(event),
+    });
+    await session2.close();
+    expect(run2.actionsExecuted).toBeGreaterThanOrEqual(2);
+    expect(run2.stoppedReason).not.toBe("error");
+    expect(run2Events.some((event) => event.message.includes("reloading"))).toBe(true);
+  });
+
+  it("explores same-origin fragment links (SPA hash routing, phase 10.5)", async () => {
+    const session = await freshSession();
+    const result = await explore(session, kb, {
+      projectId,
+      startUrl: `${baseUrl}/hash`,
+      settleMs: 60,
+      budget: { maxActions: 6, maxStates: 6, maxDurationMs: 60_000 },
+    });
+    await session.close();
+
+    // The fragment link (#panel) was activated and the hash-rendered state was
+    // discovered as a distinct state.
+    expect(result.actionsExecuted).toBeGreaterThanOrEqual(1);
+    expect(result.stoppedReason).not.toBe("error");
+    const states = kb.listNodes({ kind: "state", includeStale: true });
+    expect(states.some((state) => (state.urlPattern ?? "").includes("#panel"))).toBe(true);
+  });
+
+  it("captures async-rendered content via DOM quiescence (phase 10.5)", async () => {
+    // settleMs (20) is shorter than the 200ms delay of the late button: the
+    // capture must wait for DOM quiescence so async content becomes part of
+    // the observed state (and its fingerprint stable across captures).
+    const session = await freshSession();
+    const events: ExplorerEvent[] = [];
+    const result = await explore(session, kb, {
+      projectId,
+      startUrl: `${baseUrl}/slow`,
+      settleMs: 20,
+      budget: { maxActions: 4, maxStates: 4, maxDurationMs: 60_000 },
+      onEvent: (event) => events.push(event),
+    });
+    await session.close();
+
+    expect(result.stoppedReason).not.toBe("error");
+    const executed = events.filter((event) => event.type === "action").map((event) => event.action ?? "");
+    expect(executed).toContain("Late action");
+    const actions = kb.listNodes({ kind: "action" });
+    expect(actions.some((action) => action.name === "Late action")).toBe(true);
+  });
+
   it("never activates destructive actions by default (authorization gate)", async () => {
     const session = await freshSession();
     const events: ExplorerEvent[] = [];
@@ -231,7 +366,8 @@ describeMaybe("AI explorer (e2e)", () => {
     await session2.close();
     const after = kb.countNodes({ kind: "state", includeStale: true });
 
-    // The same fixture produces the same fingerprints → no new state nodes.
+    // The same fixture produces the same fingerprints â†’ no new state nodes.
     expect(after).toBe(before);
   });
 });
+

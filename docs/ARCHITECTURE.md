@@ -346,6 +346,20 @@ envía el formulario y continúa la exploración desde el estado post-login. Si 
 ya activa) o el login no cambia el estado, la exploración continua sin fallar. El resultado reporta
 `login: { attempted, succeeded, reason? }`.
 
+**Exhaustividad de la exploración (ampliación fase 10.5):**
+- *Recuperación misma-URL*: cuando un estado se recupera navegando a su URL grabada y esa URL coincide con la
+  actual, el `goto` es un no-op same-document — un diálogo/overlay abierto puede mantener el DOM en un estado
+  distinto y el estado se declaraba "transient" saltándose sus candidatos restantes. El explorador ahora hace
+  un `reload()` real (la sesión autenticada sobrevive: el storage del navegador persiste) y re-captura; sólo si
+  el estado sigue sin coincidir se declara transient.
+- *Quietud del DOM antes de capturar*: el contenido async (tablas pobladas tras un fetch) hacía que el mismo
+  estado lógico se capturara con distintos fingerprints según el timing (variante "cargando" vs "cargada") y
+  la recuperación nunca coincidiera. Todas las capturas esperan ahora la quietud del DOM (`minMs` de
+  observación + `windowMs` de silencio tras la última mutación, con cap `maxMs` — páginas en mutación continua
+  nunca bloquean la exploración).
+- *Links de fragmento*: un `<a href="#/ruta">` es same-origin por construcción — se permite como acción
+  navegable (las políticas de origen destructivo siguen aplicándose). Crítico para SPAs con hash routing.
+
 ### 5.2 Recording (fase 4)
 Sesión `record` en navegador headed → init-script captura interacciones → identificación semántica → registro en
 KB/elements → propuesta de IR (aserciones solo `observed` o añadidas por QA) → guardado como test IR o borrador.

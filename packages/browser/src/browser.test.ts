@@ -2,6 +2,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ForbiddenActionError } from "@sentinelqa/core";
 import { BrowserEngine, type BrowserSession } from "./engine.js";
@@ -387,6 +388,82 @@ describeMaybe("interaction recorder (e2e)", () => {
     await session.page.setContent(RECORD_FIXTURE_HTML);
     await session.enableRecording(() => undefined);
     await expect(session.enableRecording(() => undefined)).rejects.toThrow(/already enabled/i);
+    await session.close();
+  });
+});
+
+describeMaybe("browser session reload (e2e)", () => {
+  it("reload() restores the canonical document state after same-URL DOM drift", async () => {
+    // The explorer's state recovery relies on reload(): when navigating to the
+    // recorded URL is a same-document no-op and the DOM drifted (open dialog),
+    // a real reload must restore the URL's canonical rendering.
+    const server = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(`<!doctype html><html><head><title>Reload fixture</title></head><body>
+        <h1 data-testid="state">Original</h1>
+        <button data-testid="mutate" onclick="document.querySelector('[data-testid=state]').textContent = 'Mutated'">Mutate</button>
+      </body></html>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (typeof address !== "object" || address === null) throw new Error("no address");
+
+    const engine = await BrowserEngine.create({ headless: true });
+    try {
+      const session = await engine.newSession();
+      await session.navigate(`http://127.0.0.1:${address.port}/`);
+      expect(await session.page.getByTestId("state").textContent()).toBe("Original");
+
+      // DOM drift on the SAME url (like an open dialog/overlay).
+      await session.page.getByTestId("mutate").click();
+      expect(await session.page.getByTestId("state").textContent()).toBe("Mutated");
+
+      await session.reload();
+      expect(await session.page.getByTestId("state").textContent()).toBe("Original");
+      await session.close();
+    } finally {
+      await engine.close();
+      server.close();
+    }
+  });
+});
+
+describeMaybe("DOM quiescence (e2e)", () => {
+  let engine: BrowserEngine;
+  let session: BrowserSession;
+
+  beforeAll(async () => {
+    engine = await BrowserEngine.create({ headless: true });
+  });
+
+  afterAll(async () => {
+    await engine?.close();
+  });
+
+  beforeEach(async () => {
+    session = await engine.newSession();
+  });
+
+  it("waits for delayed DOM mutations before resolving", async () => {
+    await session.page.setContent(`<!doctype html><html><body>
+      <div id="slot" data-testid="slot">start</div>
+      <script>setTimeout(() => { document.getElementById("slot").textContent = "loaded"; }, 250);</script>
+    </body></html>`);
+    await session.waitForDomQuiescence({ windowMs: 150, maxMs: 3_000 });
+    expect(await session.page.getByTestId("slot").textContent()).toBe("loaded");
+    await session.close();
+  });
+
+  it("never blocks endlessly on mutating pages (maxMs cap)", async () => {
+    await session.page.setContent(`<!doctype html><html><body>
+      <div id="slot">x</div>
+      <script>setInterval(() => { const s = document.getElementById("slot"); s.textContent = s.textContent === "x" ? "y" : "x"; }, 20);</script>
+    </body></html>`);
+    const start = Date.now();
+    await session.waitForDomQuiescence({ windowMs: 100, maxMs: 600 });
+    const elapsed = Date.now() - start;
+    expect(elapsed).toBeGreaterThanOrEqual(500);
+    expect(elapsed).toBeLessThan(2_500);
     await session.close();
   });
 });

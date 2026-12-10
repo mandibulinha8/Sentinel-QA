@@ -240,6 +240,7 @@ export async function attemptLogin(
 
   await session.page.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined);
   await sleep(settleMs);
+  await session.waitForDomQuiescence();
   const after = await session.captureObservation();
   emit({ type: "state", message: `login submitted — captured post-login state at ${after.url}` });
   return { outcome: { attempted: true, succeeded: false }, observation: after };

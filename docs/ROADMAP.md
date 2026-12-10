@@ -386,6 +386,21 @@ Tareas:
   `ExplorerResult.login = { attempted, succeeded, reason? }`.
 - ✅ **UI**: dropdown de credenciales + formulario de alta en Explorer; e2e cubre el flujo.
 
+### Ampliación 10.5 — Exploración exhaustiva
+
+- ✅ **Recuperación misma-URL con reload**: si el `goto` de recuperación de un estado es un no-op (URL idéntica
+  a la actual) y un diálogo/overlay mantiene el DOM distinto, el explorador hace `reload()` real (la sesión
+  autenticada sobrevive) y re-captura; antes declaraba "transient" el estado y se saltaba sus candidatos
+  restantes (p. ej. el botón Profile tras abrir un diálogo sobre la misma ruta).
+- ✅ **Quietud del DOM antes de capturar** (`waitForDomQuiescence`): el contenido async (tablas tras fetch)
+  generaba variantes de fingerprint según el timing ("cargando" vs "cargada") que impedían la recuperación.
+  Las capturas esperan quietud (min + ventana + cap acotado); páginas en mutación continua nunca bloquean.
+- ✅ **Links de fragmento same-origin**: `<a href="#/ruta">` pasa a ser acción navegable (same-origin por
+  construcción; políticas destructivas/origen intactas) — SPAs con hash routing explorables por completo.
+- ✅ Tests: unitarios de heurísticas de links, `reload()` + quietud en browser engine, e2e gated de
+  recuperación (dos corridas sobre el mismo KB) + contenido async + verificación en vivo contra
+  reference-app (estado `#/profile` descubierto).
+
 ---
 
 ## Benchmark ERPNext (transversal, arranca en fase 3)

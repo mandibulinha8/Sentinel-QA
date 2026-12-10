@@ -185,6 +185,18 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     );
   }
 
+  /**
+   * settle + DOM quiescence, then capture: async-rendered content (tables
+   * populated after a fetch) would otherwise make the same logical state
+   * fingerprint differently depending on capture timing. Quiescence is
+   * bounded — endlessly mutating pages never block exploration.
+   */
+  async function settleCapture(): Promise<ObservationSnapshot> {
+    await sleep(settleMs);
+    await session.waitForDomQuiescence();
+    return session.captureObservation();
+  }
+
   /** Persists one observation as page/state/form/endpoint nodes; returns the state id. */
   async function recordObservation(observation: ObservationSnapshot): Promise<{ stateId: string; isNew: boolean; fingerprint: string }> {
     const fingerprint = fingerprintOf(observation);
@@ -341,9 +353,9 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     emit({ type: "state", message: `exploration started at ${startUrl}` });
     await session.navigate(startUrl, "load");
     // Let SPAs finish their initial render/redirect before the first capture
-    // (transient "restoring…" states must not become knowledge).
-    await sleep(settleMs);
-    const initial = await session.captureObservation();
+    // (transient "restoring…" states must not become knowledge). Quiescence
+    // keeps async-rendered content out of the timing fingerprint noise.
+    const initial = await settleCapture();
     const initialRecord = await recordObservation(initial);
     let currentStateId = initialRecord.stateId;
     let currentFingerprint = initialRecord.fingerprint;
@@ -417,10 +429,24 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
           emit({ type: "skipped", message: `state ${stateId} is not recoverable (no URL recorded)` });
           continue;
         }
+        const urlBefore = session.page.url();
         await session.navigate(recordedUrl, "load");
-        await sleep(settleMs);
-        const recovered = await session.captureObservation();
-        const recoveredFp = fingerprintOf(recovered);
+        let recovered = await settleCapture();
+        let recoveredFp = fingerprintOf(recovered);
+        if (recoveredFp.hash !== stateNode.fingerprint && urlBefore === recordedUrl) {
+          // Navigating to the identical URL is a same-document no-op: an open
+          // dialog/overlay can keep the DOM in a different state and the state
+          // would be wrongly declared transient, losing its untried candidates.
+          // A real reload restores the URL's canonical rendering (browser
+          // storage — including authenticated sessions — survives it).
+          emit({
+            type: "state",
+            message: `recovery for state ${stateId}: same-URL navigation did not restore the state — reloading ${recordedUrl}`,
+          });
+          await session.reload("load");
+          recovered = await settleCapture();
+          recoveredFp = fingerprintOf(recovered);
+        }
         if (recoveredFp.hash !== stateNode.fingerprint) {
           // The URL now renders a different state. This is normal for transient
           // DOM states; genuine churn is detected by recordObservation instead.
@@ -524,11 +550,10 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
           continue;
         }
         await session.page.waitForLoadState("domcontentloaded", { timeout: 5_000 }).catch(() => undefined);
-        await sleep(settleMs);
         actionsExecuted += 1;
         emit({ type: "action", message: `executed action "${actionLabel}"`, action: actionLabel });
 
-        const after = await session.captureObservation();
+        const after = await settleCapture();
         const afterFp = fingerprintOf(after);
         recordEndpoints(networkCapture.entries.slice(networkBefore), currentStateId);
         const afterRecord = await recordObservation(after);

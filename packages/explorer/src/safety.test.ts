@@ -92,9 +92,17 @@ describe("classifyAction", () => {
     expect(classifyAction(element({ role: "link", tag: "a", href: `${origin}/customers` }), safety, origin).allowed).toBe(true);
   });
 
+  it("allows fragment links (same-origin by construction — SPA hash routing)", () => {
+    // Phase 10.5: #/route links are legitimate exploration targets.
+    expect(classifyAction(element({ role: "link", tag: "a", href: "#/profile", accessibleName: "Profile" }), safety, origin).allowed).toBe(true);
+    expect(classifyAction(element({ role: "link", tag: "a", href: "#section" }), safety, origin).allowed).toBe(true);
+    // …but a destructive name is still blocked through the fragment link.
+    expect(classifyAction(element({ role: "link", tag: "a", href: "#/logout", accessibleName: "Sign out" }), safety, origin).allowed).toBe(false);
+  });
+
   it("blocks links without a navigable href", () => {
     expect(classifyAction(element({ role: "link", tag: "a", href: null }), safety, origin).allowed).toBe(false);
-    expect(classifyAction(element({ role: "link", tag: "a", href: "#section" }), safety, origin).allowed).toBe(false);
+    expect(classifyAction(element({ role: "link", tag: "a", href: "" }), safety, origin).allowed).toBe(false);
     expect(classifyAction(element({ role: "link", tag: "a", href: "javascript:void(0)" }), safety, origin).allowed).toBe(false);
   });
 

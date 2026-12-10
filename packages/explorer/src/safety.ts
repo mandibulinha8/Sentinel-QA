@@ -67,11 +67,15 @@ export function classifyAction(
 
   if (role === "link") {
     const href = element.href;
-    if (href === null || href === "" || href.startsWith("#") || href.startsWith("javascript:")) {
+    if (href === null || href === "" || href.startsWith("javascript:")) {
       return { allowed: false, reason: "link has no navigable href" };
     }
     let target: string;
     try {
+      // Fragment links (#/route, #section) resolve against the current origin:
+      // same-origin by construction (SPA hash routing) and legitimate
+      // exploration targets. They remain subject to the destructive and
+      // origin policies below.
       target = new URL(href, currentOrigin).toString();
     } catch {
       return { allowed: false, reason: "unparseable href" };

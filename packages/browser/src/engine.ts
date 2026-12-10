@@ -92,6 +92,79 @@ export class BrowserSession {
     await this.page.goto(target, { waitUntil });
   }
 
+  /**
+   * Real page reload. Used by the explorer's state recovery when navigating to
+   * a recorded URL is a same-document no-op (identical URL) and the DOM stayed
+   * in a different state (open dialogs/overlays). Browser storage (including
+   * authenticated sessions) survives the reload.
+   */
+  async reload(waitUntil: WaitUntilState = "load"): Promise<void> {
+    await this.page.reload({ waitUntil });
+  }
+
+  /**
+   * Waits until the DOM stops mutating (quiescence) or a bounded deadline is
+   * reached. Async-rendered content (tables populated after a fetch, delayed
+   * widgets) otherwise makes captures timing-dependent: the same logical state
+   * fingerprints differently depending on when it is observed. The explorer
+   * settles before capturing so observations converge on the stable variant.
+   *
+   * @param windowMs quiet period required to consider the DOM stable
+   * @param maxMs    hard cap — never blocks exploration on endlessly
+   *                 mutating pages (animations, polling, clocks)
+   */
+  /**
+   * Waits until the DOM is quiescent: enough time for async-rendered content
+   * (tables populated after a fetch, delayed widgets) plus a quiet period
+   * after the last mutation. Otherwise the same logical state fingerprints
+   * differently depending on WHEN it is captured. Bounded: endlessly mutating
+   * pages (animations, polling, clocks) never block exploration.
+   *
+   * - `minMs`: minimum observation time for quiet-from-start pages
+   * - `windowMs`: quiet period required after the last mutation
+   * - `maxMs`: absolute cap
+   */
+  async waitForDomQuiescence(options: { windowMs?: number; minMs?: number; maxMs?: number } = {}): Promise<void> {
+    const windowMs = options.windowMs ?? 200;
+    const minMs = options.minMs ?? 400;
+    const maxMs = options.maxMs ?? 2_500;
+    await this.page.evaluate(
+      ({ window, min, max }) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          let quietTimer: ReturnType<typeof setTimeout> | undefined;
+          let initialTimer: ReturnType<typeof setTimeout> | undefined;
+          function done(): void {
+            if (settled) return;
+            settled = true;
+            clearTimeout(quietTimer);
+            clearTimeout(initialTimer);
+            clearTimeout(deadlineTimer);
+            observer.disconnect();
+            resolve();
+          }
+          // Absolute cap: never wait longer than maxMs.
+          const deadlineTimer = setTimeout(done, max);
+          // Quiet from the start: give async content `min` ms to begin rendering.
+          initialTimer = setTimeout(done, min);
+          const observer = new MutationObserver(() => {
+            // Content is actively changing: require a full quiet window after
+            // the last mutation (the minimum wait no longer applies).
+            clearTimeout(initialTimer);
+            clearTimeout(quietTimer);
+            quietTimer = setTimeout(done, window);
+          });
+          observer.observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            characterData: true,
+          });
+        }),
+      { window: windowMs, min: minMs, max: maxMs },
+    );
+  }
+
   async screenshot(options: { path?: string; fullPage?: boolean } = {}): Promise<Buffer> {
     return this.page.screenshot({ path: options.path, fullPage: options.fullPage ?? false });
   }
