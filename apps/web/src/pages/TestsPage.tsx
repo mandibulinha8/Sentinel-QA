@@ -20,8 +20,30 @@ export function TestsPage() {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.projects.list() });
   const [projectId, setProjectId] = useState("");
   const [status, setStatus] = useState<TestStatus | "">("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const selectedProjectId = projectId === "" ? (projects.data?.items[0]?.id ?? "") : projectId;
+
+  async function exportTests(): Promise<void> {
+    if (selectedProjectId === "") return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const bundle = await api.tests.export(selectedProjectId);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${bundle.project.name.replace(/\s+/g, "-").toLowerCase()}-tests.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const tests = useQuery({
     queryKey: ["tests", selectedProjectId, status],
@@ -40,7 +62,22 @@ export function TestsPage() {
       <PageHeader
         title="Tests"
         subtitle="Recorded and generated Test IR: review steps and provenance, add explicit assertions, approve"
+        actions={
+          <button
+            type="button"
+            data-testid="tests-export-button"
+            onClick={() => void exportTests()}
+            disabled={selectedProjectId === "" || exporting}
+          >
+            {exporting ? "Exporting…" : "Export tests"}
+          </button>
+        }
       />
+      {exportError !== null && (
+        <p className="state error" role="alert" data-testid="tests-export-error">
+          {exportError}
+        </p>
+      )}
 
       <div className="card" style={{ maxWidth: 860 }}>
         {projects.isPending && <LoadingState />}

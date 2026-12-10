@@ -43,6 +43,72 @@ const patchTestSchema = z.object({
   status: z.enum(["draft", "approved", "archived"]).optional(),
 });
 
+/**
+ * Generates the Playwright spec source for one Test IR: resolves every
+ * referenced element (direct + through flows) under the locator policy and
+ * runs codegen. Throws when a reference cannot be resolved. Shared by the
+ * code preview and the project export (instructions §11: tests export as
+ * native Playwright code runnable via `npx playwright test`).
+ */
+function generateSpecSource(
+  deps: ServerDeps,
+  projectId: string,
+  ir: TestIr,
+): { source: string; elementRefs: string[] } {
+  const tests = deps.tests;
+  const elements = deps.elements;
+  if (tests === undefined || elements === undefined) {
+    throw new ServiceUnavailableError("Tests/elements repositories are not configured");
+  }
+  const policy = deps.config.locatorPolicy;
+  const testIdAttribute = "data-testid";
+
+  const flowsById = new Map<string, Flow>();
+  for (const flowRecord of tests.listFlows(projectId)) {
+    flowsById.set(flowRecord.id, parseFlow(flowRecord.ir));
+  }
+  const flowOrder = collectFlowRefs(ir.steps, flowsById);
+  if (flowOrder.cycles.length > 0) {
+    throw new ValidationError(`Cyclic flow references (${flowOrder.cycles.join(", ")})`);
+  }
+
+  const refs = new Set(collectElementReferences(ir.steps));
+  for (const flowId of flowOrder.ordered) {
+    const flow = flowsById.get(flowId);
+    if (flow !== undefined) collectElementReferences(flow.steps).forEach((ref) => refs.add(ref));
+  }
+  const resolved = new Map<string, ResolvedElementInfo>();
+  const unresolved: string[] = [];
+  for (const ref of refs) {
+    const element = elements.getByLogicalId(projectId, ref);
+    if (element === undefined) {
+      unresolved.push(ref);
+      continue;
+    }
+    const resolution = resolveLocator(element.candidates, policy);
+    if (resolution.status !== "resolved" || resolution.candidate === undefined) {
+      unresolved.push(ref);
+      continue;
+    }
+    resolved.set(ref, {
+      logicalId: ref,
+      identifier: logicalIdToIdentifier(ref),
+      description: element.description,
+      strategy: resolution.candidate.candidate.strategy,
+      expression: locatorExpression(resolution.candidate.candidate, testIdAttribute),
+    });
+  }
+  if (unresolved.length > 0) {
+    throw new ValidationError(`Cannot generate code — unresolved elements: ${[...new Set(unresolved)].join(", ")}`);
+  }
+
+  const spec = buildSpecFile(ir, flowsById, resolved, {
+    fixturesRegistered: false,
+    extensionModules: new Set<string>(),
+  });
+  return { source: spec.source, elementRefs: spec.elementRefs };
+}
+
 export function registerTestsRoutes(app: FastifyInstance, deps: ServerDeps): void {
   function requireTests() {
     if (deps.tests === undefined) {
@@ -168,59 +234,60 @@ export function registerTestsRoutes(app: FastifyInstance, deps: ServerDeps): voi
   app.get("/api/projects/:projectId/tests/:testId/code", async (request) => {
     const { projectId, testId } = request.params as { projectId: string; testId: string };
     requireProject(projectId);
+    const record = requireTest(projectId, testId);
+    const { source, elementRefs } = generateSpecSource(deps, projectId, record.ir as TestIr);
+    return { testId, source, elementRefs };
+  });
+
+  /**
+   * Project export (instructions §11): every test as native Playwright source
+   * + the Test IR + the element registry + reusable flows + a README. The
+   * bundle is the portable source of truth; feeding the IR/elements through
+   * the compiler yields a standalone project runnable via `npx playwright test`.
+   */
+  app.get("/api/projects/:projectId/export", async (request) => {
+    const { projectId } = request.params as { projectId: string };
+    requireProject(projectId);
     const tests = requireTests();
     const elements = requireElements();
-    const record = requireTest(projectId, testId);
-    const ir = record.ir as TestIr;
-    const policy = deps.config.locatorPolicy;
-    const testIdAttribute = "data-testid";
+    const project = deps.projects.get(projectId)!;
 
-    // Flows referenced by the test (transitive, dependencies first).
-    const flowsById = new Map<string, Flow>();
-    for (const flowRecord of tests.listFlows(projectId)) {
-      flowsById.set(flowRecord.id, parseFlow(flowRecord.ir));
-    }
-    const flowOrder = collectFlowRefs(ir.steps, flowsById);
-    if (flowOrder.cycles.length > 0) {
-      throw new ValidationError(`Cannot preview code: cyclic flow references (${flowOrder.cycles.join(", ")})`);
-    }
-
-    // Resolve every referenced element (direct + through flows).
-    const refs = new Set(collectElementReferences(ir.steps));
-    for (const flowId of flowOrder.ordered) {
-      const flow = flowsById.get(flowId);
-      if (flow !== undefined) collectElementReferences(flow.steps).forEach((ref) => refs.add(ref));
-    }
-    const resolved = new Map<string, ResolvedElementInfo>();
-    const unresolved: string[] = [];
-    for (const ref of refs) {
-      const element = elements.getByLogicalId(projectId, ref);
-      if (element === undefined) {
-        unresolved.push(ref);
-        continue;
+    const exported = tests.listTests(projectId).map((record) => {
+      const ir = record.ir as TestIr;
+      let source: string | null = null;
+      let codegenError: string | null = null;
+      try {
+        source = generateSpecSource(deps, projectId, ir).source;
+      } catch (error) {
+        // A test with unresolved elements still exports its IR (source null).
+        codegenError = error instanceof Error ? error.message : String(error);
       }
-      const resolution = resolveLocator(element.candidates, policy);
-      if (resolution.status !== "resolved" || resolution.candidate === undefined) {
-        unresolved.push(ref);
-        continue;
-      }
-      resolved.set(ref, {
-        logicalId: ref,
-        identifier: logicalIdToIdentifier(ref),
-        description: element.description,
-        strategy: resolution.candidate.candidate.strategy,
-        expression: locatorExpression(resolution.candidate.candidate, testIdAttribute),
-      });
-    }
-    if (unresolved.length > 0) {
-      throw new ValidationError(`Cannot preview code — unresolved elements: ${[...new Set(unresolved)].join(", ")}`);
-    }
-
-    const spec = buildSpecFile(ir, flowsById, resolved, {
-      fixturesRegistered: false,
-      extensionModules: new Set<string>(),
+      return { id: record.id, suite: record.suite, name: record.name, status: record.status, ir, source, codegenError };
     });
-    return { testId, source: spec.source, elementRefs: spec.elementRefs };
+
+    const readme = [
+      "# SentinelQA test export",
+      "",
+      `Project: ${project.name}`,
+      "",
+      "Each test is provided as its Test IR (source of truth) and, when all",
+      "referenced elements resolve, its generated Playwright source.",
+      "",
+      "To run: compile the IR + elements into a standalone Playwright project",
+      "(the platform's build flow does this), then:",
+      "",
+      "    npx playwright test",
+      "",
+      `Tests: ${exported.length}`,
+    ].join("\n");
+
+    return {
+      project: { id: project.id, name: project.name },
+      readme,
+      tests: exported,
+      elements: elements.listByProject(projectId),
+      flows: tests.listFlows(projectId),
+    };
   });
 
   /** Reusable flows detected from recordings. */

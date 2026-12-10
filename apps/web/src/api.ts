@@ -211,6 +211,24 @@ export interface FlowRecord {
   updatedAt: string;
 }
 
+export interface ExportedTest {
+  id: string;
+  suite: string;
+  name: string;
+  status: TestStatus;
+  ir: Record<string, unknown>;
+  source: string | null;
+  codegenError: string | null;
+}
+
+export interface TestExportBundle {
+  project: { id: string; name: string };
+  readme: string;
+  tests: ExportedTest[];
+  elements: ElementSummary[];
+  flows: FlowRecord[];
+}
+
 export interface ElementSummary {
   id: string;
   logicalId: string;
@@ -423,6 +441,8 @@ export const api = {
     /** Generated Playwright source preview (phase 6 Test Builder). */
     code: (projectId: string, testId: string): Promise<{ testId: string; source: string; elementRefs: string[] }> =>
       http(`/api/projects/${encodeURIComponent(projectId)}/tests/${encodeURIComponent(testId)}/code`),
+    /** Project export: tests as native Playwright source + IR + elements + flows (phase 10). */
+    export: (projectId: string): Promise<TestExportBundle> => http(`/api/projects/${encodeURIComponent(projectId)}/export`),
     flows: (projectId: string): Promise<{ items: FlowRecord[] }> =>
       http(`/api/projects/${encodeURIComponent(projectId)}/flows`),
     elements: (projectId: string): Promise<{ items: ElementSummary[] }> =>
