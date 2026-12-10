@@ -1,0 +1,24 @@
+{
+  "name": "@sentinelqa/maintenance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Intelligent Maintenance (instructions §15): classified failure diagnosis with evidence, controlled self-healing proposals (original vs candidate, confidence, affected tests, validation), and an approve/reject/revert lifecycle. Never hides the original failure; never removes assertions, changes expected results, omits steps or disables tests automatically.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/builder": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
