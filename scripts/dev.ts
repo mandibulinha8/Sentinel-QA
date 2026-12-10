@@ -33,6 +33,7 @@ import { registerExplorationHandler } from "../packages/server/src/jobs/explorat
 import { registerRecordingHandler } from "../packages/server/src/jobs/recording.js";
 import { registerDesignHandler } from "../packages/server/src/jobs/design.js";
 import { registerBuildHandler } from "../packages/server/src/jobs/build.js";
+import { registerQualityHandler } from "../packages/server/src/jobs/quality.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -98,6 +99,15 @@ async function main(): Promise<void> {
       forbidFragile: config.locatorPolicy.forbidFragile,
     },
     ...(aiService !== undefined ? { aiService } : {}),
+  });
+  // Quality job handler: executed quality report per suite (static + flakiness + isolation).
+  registerQualityHandler(jobManager, {
+    db,
+    policy: {
+      enabledStrategies: config.locatorPolicy.enabledStrategies,
+      ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
+      forbidFragile: config.locatorPolicy.forbidFragile,
+    },
   });
 
   const webDist = join(ROOT, "apps", "web", "dist");

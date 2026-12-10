@@ -16,6 +16,8 @@ export { registerDesignHandler, designParamsSchema } from "./jobs/design.js";
 export type { DesignJobDeps, DesignParams } from "./jobs/design.js";
 export { registerBuildHandler, buildParamsSchema } from "./jobs/build.js";
 export type { BuildJobDeps, BuildParams } from "./jobs/build.js";
+export { registerQualityHandler, qualityParamsSchema } from "./jobs/quality.js";
+export type { QualityJobDeps, QualityParams } from "./jobs/quality.js";
 export {
   registerRecordingHandler,
   recordingParamsSchema,

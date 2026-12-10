@@ -404,6 +404,21 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/quality:
+    dependencies:
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
+      '@sentinelqa/ir':
+        specifier: workspace:*
+        version: link:../ir
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/recorder:
     dependencies:
       '@sentinelqa/browser':
@@ -481,6 +496,9 @@ importers:
       '@sentinelqa/kb':
         specifier: workspace:*
         version: link:../kb
+      '@sentinelqa/quality':
+        specifier: workspace:*
+        version: link:../quality
       '@sentinelqa/recorder':
         specifier: workspace:*
         version: link:../recorder

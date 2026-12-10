@@ -302,13 +302,27 @@ Tareas:
 
 ## Fase 8 — Test Quality Engine
 
-Tareas: ⬜ schema/static/type/locator validation sobre generados, detección de sleeps/aserciones débiles/tests
-duplicados/pasos innecesarios, ejecución repetida + flakiness, aislamiento, cobertura (requisitos/estados/
-transiciones/funcional) con métricas observadas vs. estimadas separadas, mutation testing por alteraciones
-controladas (API responses/estado) para verificar que los tests detectan comportamiento incorrecto.
+- ✅ `@sentinelqa/quality`: análisis estático puro sobre la IR + fuente generado (schema/IR validation,
+  aserciones débiles —solo `visible`/`hidden`/`enabled`/`disabled`—, tests sin aserción, sleeps/timouts
+  desmedidos, tests duplicados, pasos redundantes consecutivos, validación de locators contra el registro +
+  política estricta). Cada veredicto lleva evidencia real; nada se inventa.
+- ✅ Ejecución repetida + flakiness (veredicto por test cuando el resultado varía entre corridas idénticas) y
+  análisis de aislamiento (un test que solo falla dentro de la suite = fuga de estado). Runner inyectable en el
+  job para testeabilidad.
+- ✅ Cobertura con métricas **observadas vs. estimadas separadas**: la observada sale solo de artefactos reales
+  (refs de requisitos en los tests + grafo KB); la estimada va etiquetada y nunca se mezcla.
+- ✅ Mutation testing por alteraciones controladas del código fuente de la app objetivo (`runMutationTests`):
+  aplica la mutación, ejecuta la suite, restaura siempre el origen (finally). Detecta mutaciones no capturadas.
+- ✅ Job `quality` del servidor: informe de calidad real por suite (estático + cobertura observada + ejecución
+  repetida + aislamiento opcional), con score derivado de los checks reales.
+- ✅ Tests unitarios del paquete quality (38) + integración del job (6).
 
-**Criterios de aceptación:** informe de calidad real por suite (ejecutado, no inventado); un test debilitado a
-propósito (aserción away `toBeVisible`) es marcado; mutation en reference-app es detectada por la suite.
+**Criterios de aceptación:**
+1. ✅ Informe de calidad real por suite (ejecutado, no inventado): `pnpm acceptance:phase8` corre la suite
+   compilada del reference-app por el job `quality`; el score se deriva de los checks ejecutados y la cobertura
+   observada refleja las refs reales de requisitos.
+2. ✅ Un test debilitado a propósito (aserción solo `toBeVisible`) es marcado (`assertions-weak` = warn).
+3. ✅ Mutation en reference-app (login acepta cualquier password) es detectada por la suite (AUTH-002 falla).
 
 ---
 

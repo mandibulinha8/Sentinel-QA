@@ -1,0 +1,23 @@
+{
+  "name": "@sentinelqa/quality",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Test Quality Engine (instructions §14): schema/static/type/locator validation, weak-assertion/sleep/duplicate/unnecessary-step detection, repeated execution + flakiness, isolation, coverage (observed vs estimated separated) and mutation testing. Never presents invented metrics.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

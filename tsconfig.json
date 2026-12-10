@@ -17,6 +17,7 @@
     { "path": "packages/designer" },
     { "path": "packages/builder" },
     { "path": "packages/visual" },
+    { "path": "packages/quality" },
     { "path": "packages/runner" }
   ]
 }

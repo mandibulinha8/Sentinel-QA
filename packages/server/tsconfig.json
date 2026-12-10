@@ -20,6 +20,7 @@
     { "path": "../designer" },
     { "path": "../builder" },
     { "path": "../compiler" },
+    { "path": "../quality" },
     { "path": "../runner" },
     { "path": "../ir" },
     { "path": "../runtime" }
