@@ -111,6 +111,9 @@ describe("SimulatedProvider", () => {
     expect(metrics[0]!.status).toBe("ok");
     expect(metrics[0]!.task).toBe("test.task");
     expect(metrics[0]!.correlationId).toBe("cor_1");
+    // Reported usage keeps AI Activity token accounting consistent in CI.
+    expect(metrics[0]!.promptTokens).toBe(10);
+    expect(metrics[0]!.completionTokens).toBe(5);
     expect(metrics[1]!.status).toBe("error");
     expect(metrics[1]!.error).toContain("boom");
   });

@@ -197,15 +197,42 @@ Tareas:
 
 ## Fase 5 — AI Test Designer
 
-Tareas: ⬜ ingestion de inputs (historias, criterios, docs, specs API, KB, bugs), extracción IA de
-parámetros/restricciones/riesgos/reglas, técnicas formales deterministas (BVA, EP, decision table, state
-transition, pairwise — model-based y negative/risk como política de priorización), generación de test cases
-estructurados con oracle y procedencia, detección de redundancia/cobertura faltante, UI Test Cases +
-Requirements con aprobación.
+- ✅ `@sentinelqa/designer`: contratos de test cases estructurados (objetivo, técnica, prioridad/riesgo,
+  datos, pasos, resultados esperados con procedencia `observed/inferred/documented/approved`, oracle mode,
+  `approvalStatus: pending` por defecto — §9). Técnicas formales deterministas y puras: partición de
+  equivalencia (casos funcionales + negativos), análisis de valores límite (BVA), decision tables, state
+  transition (transiciones no definidas desde el estado inicial → negativos), pairwise (covering array
+  greedy con clave de pares), regresión de bugs históricos y escenarios de flows descubiertos
+  (oráculo `characterization`, procedencia `observed`). Risk-based = política de priorización (orden +
+  prioridad), no generación.
+- ✅ Extracción IA defensiva (§19, ADR-0007): el modelo solo enriquece el parámetro (nunca decide qué se
+  prueba); salida Zod-validada; referencias inventadas filtradas contra los ids conocidos; filas de
+  decision table y transiciones inválidas descartadas; cualquier fallo degrada al modelo manual
+  (`modelSource: degraded`) sin perder los casos deterministas. Merge manual > extraído.
+- ✅ Pipeline `designTestCases`: ingestión (requisitos, documentos, bugs, flows, parámetros manuales,
+  instrucciones QA) → modelo (manual + IA opcional) → técnicas → priorización → ids `TC-###` estables →
+  validación de esquema → análisis de redundancia (grupos de duplicados por técnica+requisitos+datos+
+  esperado) y cobertura (requisitos sin cubrir / cobertura frágil de 1 caso).
+- ✅ Persistencia: migración `0008_design` (requirements + test_cases), `DesignRepository` con lifecycle
+  pending/approved/rejected; el cambio de contenido resetea la aprobación a pending (generado ≠ aprobado).
+  Job `design` (parámetros Zod, técnicas opcionales, AI opcional) + rutas `/api/projects/:id/requirements`
+  y `/api/projects/:id/test-cases` (list/get/patch, filtros de estado, degradación 501).
+- ✅ UI: página Designer (editor de requisitos + bugs + instrucciones QA + lanzamiento del job), Test
+  Cases (lista con filtro de estado, detalle con técnica/procedencia/pasos, aprobar/rechazar) y
+  Requirements (aprobación). Nav + badges nuevos. 3 e2e nuevos.
+- ✅ `SimulatedProvider` reporta usage en métricas (paridad con el provider OpenAI para el AI Activity).
 
-**Criterios de aceptación:** a partir de requisitos de reference-app se generan casos con técnicas aplicadas y
-trazables; redundancias detectadas; casos pendientes de aprobación claramente marcados; `SimulatedProvider`
-permite reproducir el diseño en CI.
+**Criterios de aceptación:**
+1. ✅ A partir de requisitos de reference-app (login + clientes) se generan casos con técnicas aplicadas
+   y trazables (`pnpm acceptance:phase5`: 9 casos EP/regresión/escenario, todos referenciando
+   REQ-LOGIN/REQ-CUSTOMERS; el escenario de flow lleva procedencia `observed` + oracle `characterization`).
+2. ✅ Redundancias detectadas: dos bugs históricos idénticos producen un grupo de duplicados; el
+   requisito sin parámetros (REQ-PROFILE) se reporta como cobertura faltante.
+3. ✅ Casos pendientes claramente marcados: todos nacen `pending`; la aprobación explícita funciona vía
+   API; un re-diseño con contenido distinto resetea a `pending` (re-ejecución idéntica lo conserva).
+4. ✅ `SimulatedProvider` reproduce el diseño en CI: `modelSource=ai` con extracción scripteada,
+   referencias inventadas filtradas, métricas de IA registradas, dos ejecuciones idénticas producen
+   estructuras idénticas y un provider fallando degrada al modelo manual.
 
 ---
 

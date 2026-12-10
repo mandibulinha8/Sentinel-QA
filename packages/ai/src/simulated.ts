@@ -75,7 +75,7 @@ export class SimulatedProvider implements AiProvider {
     const startedAt = nowIso();
     const startedMs = Date.now();
 
-    const emit = (status: AiCallMetrics["status"], error?: unknown): void => {
+    const emit = (status: AiCallMetrics["status"], error?: unknown, usage?: SimulatedResponseSpec["usage"]): void => {
       this.#onCall?.({
         correlationId: request.correlationId ?? null,
         jobId: request.jobId ?? null,
@@ -86,6 +86,10 @@ export class SimulatedProvider implements AiProvider {
         mode: request.structured !== undefined ? "structured" : request.tools !== undefined && request.tools.length > 0 ? "tools" : "text",
         status,
         attempts: 1,
+        // Reported usage keeps the AI Activity metrics consistent between
+        // simulated and real providers (token accounting in CI).
+        promptTokens: usage?.promptTokens ?? null,
+        completionTokens: usage?.completionTokens ?? null,
         startedAt,
         finishedAt: nowIso(),
         latencyMs: Date.now() - startedMs,
@@ -148,7 +152,7 @@ export class SimulatedProvider implements AiProvider {
         data = validation.data as T;
       }
 
-      emit("ok");
+      emit("ok", undefined, spec.usage);
       return {
         content,
         data,
