@@ -8,29 +8,29 @@ Leyenda: ✅ = completada · 🔄 = en curso · ⬜ = pendiente
 
 ---
 
-## Fase 0 — Architecture and foundations ✅/🔄
+## Fase 0 — Architecture and foundations ✅
 
 **Objetivo:** monorepo operativo, contratos base, persistencia, configuración, logging, testing y documentación.
 
 Tareas:
-- ⬜ `git init` + repositorio versionado (hecho: init).
+- ✅ `git init` + repositorio versionado.
 - ✅ Análisis crítico (`docs/analysis.md`).
 - ✅ `docs/ARCHITECTURE.md`, este `ROADMAP.md`, ADR-0001..0012.
-- ⬜ Monorepo pnpm workspaces + ESM + tsconfig base + scripts raíz (`build`, `test`, `typecheck`, `lint` futuro).
-- ⬜ `@sentinelqa/core`: ids con prefijo, errores tipados, correlation IDs, sanitizer de secretos, logging
-  estructurado (pino) con correlación, eventos. Contratos Zod base (entities compartidas).
-- ⬜ `@sentinelqa/config`: esquema Zod de configuración global y por proyecto (providers IA, browsers, políticas
-  de locators, presupuestos), carga desde archivo + env, validación con mensajes claros.
-- ⬜ `@sentinelqa/db`: conexión `node:sqlite`, runner de migraciones SQL numeradas, repositorios tipados
+- ✅ Monorepo pnpm workspaces + ESM + tsconfig base + scripts raíz (`build`, `test`, `typecheck`).
+- ✅ `@sentinelqa/core`: ids con prefijo, errores tipados, correlation IDs, sanitizer de secretos, logging
+  estructurado (pino) con correlación. Contratos Zod base (entities compartidas).
+- ✅ `@sentinelqa/config`: esquema Zod de configuración global (providers IA, browsers, políticas de locators,
+  presupuestos), carga desde archivo + env, validación con mensajes claros.
+- ✅ `@sentinelqa/db`: conexión `node:sqlite`, runner de migraciones SQL numeradas, repositorios tipados
   (settings, projects, environments, credentials cifradas, jobs, audit).
-- ⬜ Vitest en raíz + por paquete; tests de core (sanitizer, ids, logging), config y db (migraciones, repos).
-- ⬜ Documentación técnica inicial (README raíz + docs).
+- ✅ Vitest en raíz + por paquete; tests de core (sanitizer, ids, logging), config y db (migraciones, repos).
+- ✅ Documentación técnica inicial (README raíz + docs).
 
 **Criterios de aceptación:**
-1. `pnpm install && pnpm build && pnpm test` pasa en el repo limpio.
-2. Tests cubren: sanitizer redacta secretos; ids únicos con prefijo; migraciones aplican y son idempotentes;
+1. ✅ `pnpm install && pnpm build && pnpm test` pasa en el repo limpio (79 tests, 10 archivos).
+2. ✅ Tests cubren: sanitizer redacta secretos; ids únicos con prefijo; migraciones aplican y son idempotentes;
    repositorios CRUD sobre SQLite en memoria/temporal; config inválida falla con errores legibles.
-3. Documentación (ARCHITECTURE, ROADMAP, ADRs) commiteada.
+3. ✅ Documentación (ARCHITECTURE, ROADMAP, ADRs) commiteada.
 
 ---
 
