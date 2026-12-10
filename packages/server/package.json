@@ -20,6 +20,7 @@
     "@sentinelqa/config": "workspace:*",
     "@sentinelqa/core": "workspace:*",
     "@sentinelqa/db": "workspace:*",
+    "@sentinelqa/designer": "workspace:*",
     "@sentinelqa/elements": "workspace:*",
     "@sentinelqa/explorer": "workspace:*",
     "@sentinelqa/kb": "workspace:*",

@@ -9,8 +9,11 @@ export { registerEventRoutes } from "./routes/events.js";
 export { registerKnowledgeRoutes } from "./routes/knowledge.js";
 export { registerRecordingRoutes } from "./routes/recording.js";
 export { registerTestsRoutes } from "./routes/tests.js";
+export { registerDesignRoutes } from "./routes/design.js";
 export { registerExplorationHandler, explorationParamsSchema } from "./jobs/exploration.js";
 export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";
+export { registerDesignHandler, designParamsSchema } from "./jobs/design.js";
+export type { DesignJobDeps, DesignParams } from "./jobs/design.js";
 export {
   registerRecordingHandler,
   recordingParamsSchema,

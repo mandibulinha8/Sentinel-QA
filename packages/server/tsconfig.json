@@ -17,6 +17,7 @@
     { "path": "../browser" },
     { "path": "../explorer" },
     { "path": "../recorder" },
+    { "path": "../designer" },
     { "path": "../ir" },
     { "path": "../runtime" }
   ]

@@ -445,6 +445,9 @@ importers:
       '@sentinelqa/db':
         specifier: workspace:*
         version: link:../db
+      '@sentinelqa/designer':
+        specifier: workspace:*
+        version: link:../designer
       '@sentinelqa/elements':
         specifier: workspace:*
         version: link:../elements

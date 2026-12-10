@@ -18,6 +18,7 @@ import { loadConfig } from "../packages/config/src/index.js";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createDesignRepository,
   createElementsRepository,
   createJobsRepository,
   createProjectsRepository,
@@ -30,6 +31,7 @@ import { JobManager } from "../packages/runtime/src/index.js";
 import { createApp } from "../packages/server/src/app.js";
 import { registerExplorationHandler } from "../packages/server/src/jobs/exploration.js";
 import { registerRecordingHandler } from "../packages/server/src/jobs/recording.js";
+import { registerDesignHandler } from "../packages/server/src/jobs/design.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -45,6 +47,7 @@ async function main(): Promise<void> {
   const aiCalls = createAiCallsRepository(db);
   const kb = createKbRepository(db);
   const tests = createTestsRepository(db);
+  const design = createDesignRepository(db);
   const elements = createElementsRepository(db, {
     enabledStrategies: config.locatorPolicy.enabledStrategies,
     ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
@@ -83,11 +86,13 @@ async function main(): Promise<void> {
       forbidFragile: config.locatorPolicy.forbidFragile,
     },
   });
+  // Design job handler: ingestion + deterministic techniques + optional AI.
+  registerDesignHandler(jobManager, { db, ...(aiService !== undefined ? { aiService } : {}) });
 
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements },
+    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();

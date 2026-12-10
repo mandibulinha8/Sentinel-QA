@@ -13,4 +13,5 @@ export * from "./repositories/jobs.js";
 export * from "./repositories/audit.js";
 export * from "./repositories/test-runs.js";
 export * from "./repositories/tests.js";
+export * from "./repositories/design.js";
 export * from "./repositories/ai-calls.js";
