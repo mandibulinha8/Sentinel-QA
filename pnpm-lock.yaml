@@ -290,6 +290,21 @@ importers:
         specifier: ^1.65.2
         version: 1.65.2
 
+  packages/builder:
+    dependencies:
+      '@sentinelqa/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sentinelqa/ir':
+        specifier: workspace:*
+        version: link:../ir
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/compiler:
     dependencies:
       '@sentinelqa/core':

@@ -1,0 +1,23 @@
+{
+  "name": "@sentinelqa/builder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Test Builder (instructions §13): transforms approved test cases into Test IR (knowledge retrieval, element resolution, optional AI interpretation), validates, and supports failure classification + bounded correction. Never modifies assertions or expected results to make a test pass.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/ai": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
