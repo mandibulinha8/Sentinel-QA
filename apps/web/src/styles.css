@@ -422,6 +422,17 @@ code {
   color: #6b5a72;
 }
 
+/* Design approval badges (phase 5). */
+.badge-pending {
+  background: #fdf3e7;
+  color: var(--warning);
+}
+
+.badge-rejected {
+  background: #fde8e8;
+  color: #b42318;
+}
+
 .metadata-code {
   display: block;
   max-height: 240px;

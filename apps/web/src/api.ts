@@ -229,6 +229,31 @@ export interface AssertionInput {
   description?: string;
 }
 
+// -- AI Test Designer (phase 5) ----------------------------------------------
+
+export type DesignStatus = "pending" | "approved" | "rejected";
+
+export interface RequirementRecord {
+  projectId: string;
+  id: string;
+  title: string;
+  description: string;
+  source: string;
+  status: DesignStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TestCaseRecord {
+  projectId: string;
+  id: string;
+  title: string;
+  testCase: Record<string, unknown>;
+  status: DesignStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -333,5 +358,31 @@ export const api = {
       http(`/api/projects/${encodeURIComponent(projectId)}/flows`),
     elements: (projectId: string): Promise<{ items: ElementSummary[] }> =>
       http(`/api/projects/${encodeURIComponent(projectId)}/elements`),
+  },
+  design: {
+    requirements: (projectId: string, filter: { status?: DesignStatus } = {}): Promise<{ items: RequirementRecord[] }> => {
+      const query = new URLSearchParams();
+      if (filter.status) query.set("status", filter.status);
+      const suffix = query.toString();
+      return http(`/api/projects/${encodeURIComponent(projectId)}/requirements${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    setRequirementStatus: (projectId: string, requirementId: string, status: DesignStatus): Promise<RequirementRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(requirementId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    testCases: (projectId: string, filter: { status?: DesignStatus } = {}): Promise<{ items: TestCaseRecord[] }> => {
+      const query = new URLSearchParams();
+      if (filter.status) query.set("status", filter.status);
+      const suffix = query.toString();
+      return http(`/api/projects/${encodeURIComponent(projectId)}/test-cases${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    testCase: (projectId: string, caseId: string): Promise<TestCaseRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/test-cases/${encodeURIComponent(caseId)}`),
+    setTestCaseStatus: (projectId: string, caseId: string, status: DesignStatus): Promise<TestCaseRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/test-cases/${encodeURIComponent(caseId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
   },
 };

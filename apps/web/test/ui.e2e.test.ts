@@ -5,6 +5,7 @@ import { parseConfig } from "@sentinelqa/config";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createDesignRepository,
   createElementsRepository,
   createJobsRepository,
   createProjectsRepository,
@@ -14,7 +15,7 @@ import {
 } from "@sentinelqa/db";
 import { JobManager, type JobContext } from "@sentinelqa/runtime";
 import { createKbRepository } from "@sentinelqa/kb";
-import { createApp } from "@sentinelqa/server";
+import { createApp, registerDesignHandler } from "@sentinelqa/server";
 import { chromium, type Browser, type Page } from "playwright";
 
 /**
@@ -44,6 +45,7 @@ describeMaybe("web UI (e2e)", () => {
   let db: ReturnType<typeof openDatabase> | undefined;
   let browser: Browser | undefined;
   let page: Page | undefined;
+  let projectId = "";
 
   beforeAll(async () => {
     if (!existsSync(join(DIST, "index.html"))) {
@@ -63,9 +65,12 @@ describeMaybe("web UI (e2e)", () => {
         await new Promise((res) => setTimeout(res, 60));
       }
     });
+    // Design job handler so the Designer page can run real design jobs.
+    registerDesignHandler(manager, { db });
     const aiCalls = createAiCallsRepository(db);
     const projects = createProjectsRepository(db);
     const project = projects.create({ name: "Reference App", description: "benchmark target" });
+    projectId = project.id;
 
     // Seed a small knowledge graph so the Knowledge Graph page has real data.
     const kb = createKbRepository(db);
@@ -193,8 +198,54 @@ describeMaybe("web UI (e2e)", () => {
       candidates: [{ candidate: { strategy: "testid", value: "login.submit" }, meta: { rank: 0, source: "recorder" } }],
     });
 
+    // Seed requirements + a generated test case so the Designer pages have data (phase 5).
+    const design = createDesignRepository(db);
+    design.upsertRequirement({
+      projectId: project.id,
+      id: "LOGIN-REQ-1",
+      title: "Login",
+      description: "Users sign in with email and password.",
+      source: "story",
+    });
+    design.upsertRequirement({
+      projectId: project.id,
+      id: "LOGIN-REQ-2",
+      title: "Validation",
+      description: "Invalid credentials are rejected.",
+      source: "acceptance_criteria",
+    });
+    design.upsertTestCase({
+      projectId: project.id,
+      id: "TC-UI-1",
+      title: "Valid credentials are accepted",
+      testCase: {
+        id: "TC-UI-1",
+        title: "Valid credentials are accepted",
+        objective: "Verify that valid credentials reach the dashboard",
+        priority: "high",
+        risk: "medium",
+        testType: "functional",
+        technique: "equivalence_partitioning",
+        requirementIds: ["LOGIN-REQ-1"],
+        preconditions: [],
+        testData: [{ field: "email", value: "qa@example.com" }],
+        steps: [
+          { order: 1, action: "Open the login page" },
+          { order: 2, action: "Submit valid credentials" },
+        ],
+        expectedResults: [
+          { description: "The dashboard is shown", provenance: { source: "documented" } },
+        ],
+        evidence: [],
+        confidence: 0.9,
+        dependencies: [],
+        approvalStatus: "pending",
+        oracleMode: "requirement",
+      },
+    });
+
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -378,6 +429,88 @@ describeMaybe("web UI (e2e)", () => {
     await page.getByTestId("test-approve-button").click();
     await page
       .getByTestId("test-detail-status")
+      .filter({ hasText: "approved" })
+      .waitFor({ timeout: 10_000 });
+  });
+
+  it("launches a design job from the Designer page against real projects", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/design`);
+    await page.getByTestId("design-form").waitFor({ timeout: 10_000 });
+    // The project select is populated from the real API.
+    const options = page.locator('[data-testid="design-project-select"] option');
+    let optionCount = 0;
+    for (let attempt = 0; attempt < 50 && optionCount === 0; attempt++) {
+      optionCount = await options.count();
+      if (optionCount === 0) await new Promise((res) => setTimeout(res, 100));
+    }
+    expect(optionCount).toBeGreaterThanOrEqual(1);
+
+    // Fill a requirement + a historical bug and launch.
+    await page.getByTestId("requirement-id-0").fill("DESIGN-E2E-1");
+    await page.getByTestId("requirement-title-0").fill("Customer creation");
+    await page.getByTestId("requirement-desc-0").fill("Admin users can create customers with name and email.");
+    await page.getByTestId("design-bugs").fill("BUG-E2E | Session leak | Sessions survived logout");
+    await page.getByTestId("design-submit").click();
+    await page.getByTestId("design-launched").waitFor({ timeout: 10_000 });
+
+    // The job reaches `finished` (deterministic generation, no AI needed).
+    const launched = await page.getByTestId("design-launched").innerText();
+    const jobId = launched.match(/job (\S+) launched/)?.[1];
+    expect(jobId).toBeDefined();
+    await page.waitForFunction(
+      async (id: string) => {
+        const res = await fetch(`/api/jobs/${id}`);
+        const record = (await res.json()) as { status: string };
+        return record.status === "finished" || record.status === "failed";
+      },
+      jobId,
+      { timeout: 20_000 },
+    );
+    const final = (await (await page.request.get(`${baseUrl}/api/jobs/${jobId}`)).json()) as { status: string };
+    expect(final.status).toBe("finished");
+
+    // The bug regression case was persisted (pending, traceable to the bug).
+    const casesRes = await page.request.get(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/test-cases`);
+    expect(casesRes.ok()).toBe(true);
+    const casesBody = (await casesRes.json()) as { items: Array<{ id: string; title: string; status: string }> };
+    expect(casesBody.items.some((item) => item.title.includes("Session leak"))).toBe(true);
+  });
+
+  it("reviews generated test cases: technique, provenance and approval lifecycle", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/test-cases`);
+    const row = page.getByTestId("test-case-row").filter({ hasText: "TC-UI-1" });
+    await row.waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("test-case-status-TC-UI-1").innerText()).toBe("pending");
+
+    // Open the detail: technique, steps and expected results with provenance.
+    await row.click();
+    await page.getByTestId("test-case-detail").waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("case-technique").innerText()).toBe("equivalence_partitioning");
+    expect(await page.getByTestId("case-requirements").innerText()).toContain("LOGIN-REQ-1");
+    expect(await page.locator('[data-testid="case-step"]').count()).toBe(2);
+    const expectedItem = page.getByTestId("case-expected-item").first();
+    expect(await expectedItem.innerText()).toContain("documented");
+
+    // Approve through the lifecycle.
+    await page.getByTestId("case-approve").click();
+    await page
+      .getByTestId("test-case-status-TC-UI-1")
+      .filter({ hasText: "approved" })
+      .waitFor({ timeout: 10_000 });
+  });
+
+  it("approves requirements from the Requirements page", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/requirements`);
+    const row = page.getByTestId("requirement-row").filter({ hasText: "LOGIN-REQ-1" });
+    await row.waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("requirement-status-LOGIN-REQ-1").innerText()).toBe("pending");
+
+    await page.getByTestId("requirement-approve-LOGIN-REQ-1").click();
+    await page
+      .getByTestId("requirement-status-LOGIN-REQ-1")
       .filter({ hasText: "approved" })
       .waitFor({ timeout: 10_000 });
   });
