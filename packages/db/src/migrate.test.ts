@@ -25,7 +25,7 @@ describe("migrate", () => {
     const db = openDatabase(":memory:");
     try {
       const first = migrate(db);
-      expect(first.applied).toEqual(["0001_foundation", "0002_jobs_audit"]);
+      expect(first.applied).toEqual(["0001_foundation", "0002_jobs_audit", "0003_elements"]);
 
       const second = migrate(db);
       expect(second.applied).toEqual([]);
@@ -37,13 +37,15 @@ describe("migrate", () => {
         "projects",
         "environments",
         "credentials",
+        "elements",
+        "element_history",
         "jobs",
         "job_events",
         "audit_log",
       ]) {
         expect(tables, table).toContain(table);
       }
-      expect(appliedMigrations(db)).toEqual(["0001_foundation", "0002_jobs_audit"]);
+      expect(appliedMigrations(db)).toEqual(["0001_foundation", "0002_jobs_audit", "0003_elements"]);
     } finally {
       closeDatabase(db);
     }

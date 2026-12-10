@@ -221,6 +221,27 @@ importers:
       '@sentinelqa/core':
         specifier: workspace:*
         version: link:../core
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
+
+  packages/elements:
+    dependencies:
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/ir:
+    dependencies:
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 

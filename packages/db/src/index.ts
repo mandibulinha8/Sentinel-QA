@@ -8,5 +8,6 @@ export * from "./repositories/settings.js";
 export * from "./repositories/projects.js";
 export * from "./repositories/environments.js";
 export * from "./repositories/credentials.js";
+export * from "./repositories/elements.js";
 export * from "./repositories/jobs.js";
 export * from "./repositories/audit.js";

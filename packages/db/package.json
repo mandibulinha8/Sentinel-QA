@@ -15,6 +15,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@sentinelqa/core": "workspace:*"
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*"
   }
 }

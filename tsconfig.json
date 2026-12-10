@@ -2,7 +2,9 @@
   "files": [],
   "references": [
     { "path": "packages/core" },
+    { "path": "packages/elements" },
     { "path": "packages/config" },
-    { "path": "packages/db" }
+    { "path": "packages/db" },
+    { "path": "packages/ir" }
   ]
 }
