@@ -4,7 +4,7 @@ Plataforma de QA Automation asistida por IA con **ejecución determinista**: Pla
 automatización y una capa inteligente (descubrimiento, diseño, generación, diagnóstico, mantenimiento) que
 nunca interviene en la ejecución de los tests.
 
-> Estado: **Fase 8 — Test Quality Engine** (análisis estático + ejecución repetida/flakiness + aislamiento, cobertura observada vs. estimada separada, mutation testing por alteraciones controladas, job `quality` con informe real por suite).
+> Estado: **Fase 9 — Intelligent Maintenance** (diagnóstico clasificado con evidencia + confianza, self-healing controlado como propuestas revisables, ciclo de vida aprobar/aplicar/revertir, UI Maintenance).
 > Ver `docs/ROADMAP.md` para el plan completo y `docs/ARCHITECTURE.md` para el diseño.
 
 ## Requisitos
@@ -35,6 +35,7 @@ pnpm acceptance:phase5        # requisitos → test cases (técnicas formales + 
 pnpm acceptance:phase6        # casos aprobados → IR → compilación → ejecución + bug intencionado → functional regression
 pnpm acceptance:phase7        # grounding visual: canvas → coordenadas reales, DOM fallback, Liquid Fusion simulado
 pnpm acceptance:phase8        # calidad: informe real por suite, test debilitado marcado, mutation detectada
+pnpm acceptance:phase9        # mantenimiento: locator change → diagnóstico + propuesta + verde + revert; funcional no reparado
 pnpm generate:demo            # compila la IR de aceptación a generated/demo-project/ (inspección)
 SENTINELQA_E2E=1 pnpm vitest run packages/browser packages/explorer packages/server packages/recorder packages/visual apps/web   # e2e con Chromium real
 ```

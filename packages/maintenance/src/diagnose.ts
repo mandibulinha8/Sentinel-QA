@@ -36,6 +36,25 @@ function containsAny(haystack: string, needles: readonly string[]): boolean {
   return needles.some((needle) => haystack.includes(needle));
 }
 
+/**
+ * Playwright error messages embed a SOURCE CODE FRAME (numbered lines around
+ * the failure) that can contain `expect(...)` calls from OTHER steps — which
+ * pollutes keyword classification (a click timeout would look like an
+ * assertion failure). For classification we strip those frame lines; the raw
+ * error is always retained in the evidence (never hidden).
+ */
+export function stripCodeFrame(error: string): string {
+  return error
+    .split("\n")
+    .filter((line) => !/^\s*>?\s*\d+\s*\|/.test(line) && !/^\s*\|\s*\^/.test(line))
+    .join("\n");
+}
+
+/** Signals the element could not be located/waited for (locator change). */
+const LOCATOR_WAIT_SIGNALS = ["waiting for getby", "resolved to 0 elements", "no element found", "strict mode violation"];
+/** Signals a genuine assertion failure (the expectation itself did not hold). */
+const ASSERTION_SIGNALS = ["expect(", "assertionerror", "assertion failed"];
+
 /** Maps a builder category onto the maintenance category list. */
 function toMaintenanceCategory(category: FailureCategory): MaintenanceCategory {
   // The builder has no "authentication"/"flaky"/"requirement_changed"; those are
@@ -85,7 +104,10 @@ function confidenceFor(category: MaintenanceCategory, evidence: DiagnosisEvidenc
  * whether a controlled self-healing proposal is possible.
  */
 export function diagnoseFailure(evidence: DiagnosisEvidence): MaintenanceDiagnosis {
-  const error = evidence.error.toLowerCase();
+  // Classification runs on the error WITHOUT the source code frame (which can
+  // carry `expect(...)` from unrelated steps); the raw error stays in evidence.
+  const message = stripCodeFrame(evidence.error);
+  const error = message.toLowerCase();
 
   // 1. Authentication failures (explicit auth vocabulary) — checked before the
   //    generic patterns because an auth failure often surfaces as a navigation
@@ -119,17 +141,39 @@ export function diagnoseFailure(evidence: DiagnosisEvidence): MaintenanceDiagnos
     };
   }
 
-  // 3. Delegate the remaining patterns to the builder classifier (which knows
+  // 3. Locator-change pre-check: the element could not be located/waited for
+  //    (e.g. `waiting for getByTestId(...)`) and this is NOT an assertion
+  //    failure → the UI structure likely changed. Checked before delegating so
+  //    a click-timeout on a missing element is not mistaken for a functional
+  //    regression (the builder would otherwise see code-frame noise).
+  const hasAssertion = containsAny(error, ASSERTION_SIGNALS);
+  const hasLocatorWait = containsAny(error, LOCATOR_WAIT_SIGNALS);
+  if (hasLocatorWait && !hasAssertion) {
+    const category: MaintenanceCategory = "locator_changed";
+    return {
+      testId: evidence.testId,
+      category,
+      confidence: 0.8,
+      explanation:
+        "An element could not be located/waited for (its locator wait timed out or resolved to nothing): the UI " +
+        "structure likely changed (locator changed). Self-healing proposes updated Element Registry candidates — " +
+        "the test IR and its assertions are never modified.",
+      evidence: { ...evidence, locatorFailure: true },
+      repairable: REPAIRABLE_CATEGORIES.includes(category),
+    };
+  }
+
+  // 4. Delegate the remaining patterns to the builder classifier (which knows
   //    environment/functional_regression/locator_changed/timing/test_data).
   const base = classifyFailure({
     testId: evidence.testId,
-    error: evidence.error,
+    error: message,
     assertionFailure: evidence.assertionFailure,
     locatorFailure: evidence.locatorFailure,
   });
   let category = toMaintenanceCategory(base.category);
 
-  // 4. Flaky refinement: intermittent outcomes in history without a strong
+  // 5. Flaky refinement: intermittent outcomes in history without a strong
   //    functional/locator signal suggest flakiness (needs confirmation).
   const strongSignal = category === "functional_regression" || category === "locator_changed";
   if (!strongSignal && historyIsMixed(evidence)) {

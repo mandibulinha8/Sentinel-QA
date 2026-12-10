@@ -328,13 +328,25 @@ Tareas:
 
 ## Fase 9 — Intelligent Maintenance
 
-Tareas: ⬜ diagnóstico clasificado (locator changed, functional regression, environment, auth, data, timing,
-flaky, requirement changed, unknown) con evidencias; propuestas de reparación (original vs. candidato,
-confianza, tests afectados, validación); aprobación/rechazo/reversión; UI Maintenance.
+- ✅ `@sentinelqa/maintenance`: diagnóstico clasificado con la lista completa de §15 (locator changed,
+  functional regression, environment, authentication, test data, timing, flaky, requirement changed, unknown)
+  + evidencia y confianza. El code frame de Playwright se elimina para clasificar (nunca para ocultar el fallo
+  original): un click-timeout sobre un elemento ausente se diagnostica `locator_changed`, no regresión funcional.
+- ✅ Self-healing controlado como proceso de mantenimiento: propuestas revisables (original vs. candidato,
+  confianza, tests afectados, validación). Solo `locator_changed` (candidatos del Element Registry) y `timing`
+  (timeouts, invariante del builder) son reparables; un fallo funcional NUNCA se repara tocando aserciones.
+- ✅ Ciclo de vida de propuestas (proposed → approved/rejected → applied → reverted) con máquina de estados,
+  persistencia (migración 0009 `repair_proposals`) y job `maintenance` del servidor (diagnóstico + propuestas).
+- ✅ Rutas de mantenimiento (list/detail/approve/reject/apply/revert; apply muta el registro de elementos o la
+  IR, revert restaura el original; 409 en transiciones ilegales) + página web Maintenance.
+- ✅ Tests: 27 del paquete maintenance + 8 del repo + 8 de integración del server + 1 e2e web.
 
-**Criterios de aceptación:** cambio controlado de locator en reference-app → diagnóstico correcto + propuesta
-aprobable + test verde tras aplicar + reversión funcional; fallo funcional nunca "se repara" tocando
-aserciones.
+**Criterios de aceptación:**
+1. ✅ Cambio controlado de locator en reference-app (testid renombrado) → diagnóstico `locator_changed` correcto
+   + propuesta aprobable; aplicar → Element Registry actualizado → recompilar → test VERDE; revert → candidatos
+   originales restaurados (`pnpm acceptance:phase9`).
+2. ✅ Un fallo funcional nunca "se repara" tocando aserciones: se diagnostica `functional_regression`,
+   `repairable=false` y NO se crea propuesta.
 
 ---
 
