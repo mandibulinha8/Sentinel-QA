@@ -14,6 +14,7 @@
     { "path": "packages/compiler" },
     { "path": "packages/browser" },
     { "path": "packages/recorder" },
+    { "path": "packages/designer" },
     { "path": "packages/runner" }
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@sentinelqa/designer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Test Designer (instructions §8): ingests stories/criteria/docs/specs/KB/bugs, extracts parameters and rules with AI, generates structured test cases with deterministic formal techniques (EP, BVA, decision table, state transition, pairwise), oracles with provenance, redundancy and coverage analysis.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/ai": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
