@@ -15,7 +15,7 @@
  */
 
 export interface CollectOptions {
-  mode: "snapshot" | "identity";
+  mode: "snapshot" | "identity" | "observe";
   maxElements?: number;
 }
 
@@ -250,13 +250,82 @@ export function collectSemanticData(first: unknown, second?: unknown): unknown {
   ].join(",");
 
   const candidates = Array.from(document.querySelectorAll(selector));
+  const keyByElement = new Map<Element, string>();
   const elements: Record<string, unknown>[] = [];
   for (const candidate of candidates) {
     if (elements.length >= maxElements) break;
     if (!isVisible(candidate)) continue;
     const type = (candidate.getAttribute("type") || "").toLowerCase();
     if (candidate.tagName.toLowerCase() === "input" && type === "hidden") continue;
+    keyByElement.set(candidate, `el_${elements.length}`);
     elements.push(captureElement(candidate, elements.length));
   }
-  return elements;
+
+  if (options.mode === "snapshot") return elements;
+
+  // -- "observe" mode: headings + form structures on top of the elements ----
+
+  const headings: string[] = [];
+  for (const heading of Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6"))) {
+    if (!isVisible(heading)) continue;
+    const text = (heading.textContent ?? "").trim().replace(/\s+/g, " ");
+    if (text !== "") headings.push(text.length > 200 ? `${text.slice(0, 200)}…` : text);
+  }
+
+  function labelForField(field: Element): string | null {
+    const fieldId = field.getAttribute("id");
+    if (fieldId !== null && fieldId !== "") {
+      try {
+        const label = document.querySelector("label[for=\"" + window.CSS.escape(fieldId) + "\"]");
+        if (label !== null && label.textContent !== null && label.textContent.trim() !== "") {
+          return label.textContent.trim();
+        }
+      } catch {
+        // invalid id for CSS — fall through
+      }
+    }
+    const wrapping = typeof field.closest === "function" ? field.closest("label") : null;
+    if (wrapping !== null && wrapping.textContent !== null && wrapping.textContent.trim() !== "") {
+      return wrapping.textContent.trim();
+    }
+    const ariaLabel = field.getAttribute("aria-label");
+    if (ariaLabel !== null && ariaLabel.trim() !== "") return ariaLabel.trim();
+    return null;
+  }
+
+  const forms: Record<string, unknown>[] = [];
+  const formNodes = Array.from(document.querySelectorAll("form"));
+  for (let index = 0; index < formNodes.length; index++) {
+    const form = formNodes[index]!;
+    const fields: Record<string, unknown>[] = [];
+    for (const field of Array.from(form.querySelectorAll("input,select,textarea"))) {
+      const tag = field.tagName.toLowerCase();
+      const type = (field.getAttribute("type") || "").toLowerCase();
+      if (tag === "input" && (type === "hidden" || type === "submit" || type === "button" || type === "reset" || type === "image")) {
+        continue;
+      }
+      if (!isVisible(field)) continue;
+      fields.push({
+        tag,
+        type: type === "" ? null : type,
+        name: field.getAttribute("name"),
+        label: labelForField(field),
+        required: field.hasAttribute("required") || field.getAttribute("aria-required") === "true",
+      });
+    }
+    const elementKeys: string[] = [];
+    for (const [element, key] of keyByElement) {
+      if (form.contains(element)) elementKeys.push(key);
+    }
+    forms.push({
+      key: `form_${index}`,
+      action: form.getAttribute("action"),
+      method: form.getAttribute("method"),
+      name: form.getAttribute("name"),
+      fields,
+      elementKeys,
+    });
+  }
+
+  return { elements, headings, forms };
 }

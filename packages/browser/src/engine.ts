@@ -19,6 +19,8 @@ import type {
   ConsoleLogEntry,
   EngineConfig,
   NetworkEntry,
+  ObservedForm,
+  ObservationSnapshot,
   SemanticElement,
   SemanticSnapshot,
   SessionOptions,
@@ -93,6 +95,26 @@ export class BrowserSession {
       title: await this.page.title(),
       capturedAt: nowIso(),
       elements,
+    };
+  }
+
+  /**
+   * Full observation for the AI explorer (instructions §7): elements, headings
+   * and form structures in one page evaluate. Feeds state fingerprints (KB)
+   * and the exploration frontier.
+   */
+  async captureObservation(maxElements = 400): Promise<ObservationSnapshot> {
+    const result = (await this.page.evaluate(collectSemanticData, {
+      mode: "observe",
+      maxElements,
+    })) as { elements: SemanticElement[]; headings: string[]; forms: ObservedForm[] };
+    return {
+      url: this.page.url(),
+      title: await this.page.title(),
+      capturedAt: nowIso(),
+      headings: result.headings,
+      forms: result.forms,
+      elements: result.elements,
     };
   }
 

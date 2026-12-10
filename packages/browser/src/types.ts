@@ -56,6 +56,41 @@ export interface SemanticSnapshot {
   elements: SemanticElement[];
 }
 
+/** One input of an observed form. */
+export interface ObservedFormField {
+  tag: string;
+  type: string | null;
+  name: string | null;
+  label: string | null;
+  required: boolean;
+}
+
+/** A <form> observed in the page with its field structure (KB form nodes). */
+export interface ObservedForm {
+  /** Index-based key within the observation ("form_0", ...). */
+  key: string;
+  action: string | null;
+  method: string | null;
+  name: string | null;
+  fields: ObservedFormField[];
+  /** Snapshot element keys ("el_N") belonging to this form. */
+  elementKeys: string[];
+}
+
+/**
+ * Full page observation for the AI explorer (instructions §7): interactive
+ * elements, headings, form structures and network endpoints in one pass.
+ */
+export interface ObservationSnapshot {
+  url: string;
+  title: string;
+  capturedAt: string;
+  /** Visible heading texts, in document order. */
+  headings: string[];
+  forms: ObservedForm[];
+  elements: SemanticElement[];
+}
+
 export interface ElementIdentity {
   role: string | null;
   accessibleName: string | null;

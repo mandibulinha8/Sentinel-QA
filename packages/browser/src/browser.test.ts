@@ -205,3 +205,80 @@ describeMaybe("browser engine (e2e)", () => {
     expect(other.closed).toBe(true);
   });
 });
+
+const OBSERVE_FIXTURE_HTML = `<!doctype html>
+<html>
+  <head><title>Observe fixture</title></head>
+  <body>
+    <h1>Customers</h1>
+    <h2>Filter panel</h2>
+    <form action="/customers" method="post" name="filterForm">
+      <label for="q">Search</label>
+      <input id="q" name="q" type="text" required />
+      <select name="status">
+        <option value="active">Active</option>
+      </select>
+      <input type="hidden" name="csrf" value="tok" />
+      <button type="submit" data-testid="filter.apply">Apply</button>
+    </form>
+    <form action="/customers/new">
+      <label><input name="inline" type="checkbox" /> Inline option</label>
+      <textarea name="notes" aria-label="Notes"></textarea>
+    </form>
+    <h3 style="display:none">Hidden heading</h3>
+  </body>
+</html>`;
+
+describeMaybe("browser observation (e2e)", () => {
+  let engine: BrowserEngine;
+
+  beforeAll(async () => {
+    engine = await BrowserEngine.create({ headless: true });
+  });
+
+  afterAll(async () => {
+    await engine?.close();
+  });
+
+  it("observes headings, forms and elements in one pass", async () => {
+    const session = await engine.newSession();
+    await session.page.setContent(OBSERVE_FIXTURE_HTML);
+    const observation = await session.captureObservation();
+    await session.close();
+
+    expect(observation.title).toBe("Observe fixture");
+    expect(observation.headings).toEqual(["Customers", "Filter panel"]); // hidden heading excluded
+
+    expect(observation.forms).toHaveLength(2);
+    const filter = observation.forms[0]!;
+    expect(filter.action).toBe("/customers");
+    expect(filter.method).toBe("post");
+    expect(filter.name).toBe("filterForm");
+    const fieldNames = filter.fields.map((field) => field.name);
+    expect(fieldNames).toEqual(["q", "status"]); // hidden + submit excluded
+    expect(filter.fields[0]).toMatchObject({ tag: "input", type: "text", label: "Search", required: true });
+    expect(filter.fields[1]).toMatchObject({ tag: "select", name: "status" });
+    expect(filter.elementKeys.length).toBeGreaterThan(0);
+
+    const newForm = observation.forms[1]!;
+    expect(newForm.fields.map((field) => field.name)).toEqual(["inline", "notes"]);
+    expect(newForm.fields[0]!.label).toBe("Inline option"); // wrapping label
+    expect(newForm.fields[1]!.label).toBe("Notes"); // aria-label fallback
+
+    // Every element key referenced by forms exists in the element list.
+    const keys = new Set(observation.elements.map((element) => element.key));
+    for (const form of observation.forms) {
+      for (const key of form.elementKeys) expect(keys.has(key)).toBe(true);
+    }
+  });
+
+  it("observation carries url, timestamp and elements ready for fingerprinting", async () => {
+    const session = await engine.newSession();
+    await session.page.setContent(OBSERVE_FIXTURE_HTML);
+    const observation = await session.captureObservation();
+    await session.close();
+    expect(observation.url).toBeTruthy();
+    expect(observation.elements.length).toBeGreaterThan(0);
+    expect(observation.capturedAt).toBeTruthy();
+  });
+});
