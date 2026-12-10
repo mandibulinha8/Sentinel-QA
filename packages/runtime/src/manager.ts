@@ -215,6 +215,9 @@ export class JobManager {
     if (TERMINAL.includes(record.status)) {
       throw new JobStateError(`Cannot pause a ${record.status} job (${jobId})`);
     }
+    if (record.status === "paused") {
+      throw new JobStateError(`Job ${jobId} is already paused`);
+    }
     const control = this.#controls.get(jobId);
     if (control !== undefined) {
       control.paused = true;

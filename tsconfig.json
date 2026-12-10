@@ -6,6 +6,7 @@
     { "path": "packages/config" },
     { "path": "packages/ai" },
     { "path": "packages/runtime" },
+    { "path": "packages/server" },
     { "path": "packages/db" },
     { "path": "packages/ir" },
     { "path": "packages/compiler" },

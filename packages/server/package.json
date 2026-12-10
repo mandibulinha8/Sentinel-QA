@@ -1,0 +1,26 @@
+{
+  "name": "@sentinelqa/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fastify API server: projects, settings, jobs (control + SSE events + JSONL traces) and AI activity.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/ai": "workspace:*",
+    "@sentinelqa/config": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/db": "workspace:*",
+    "@sentinelqa/runtime": "workspace:*",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  }
+}
