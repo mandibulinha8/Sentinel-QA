@@ -352,12 +352,25 @@ Tareas:
 
 ## Fase 10 — Product integration
 
-Tareas: ⬜ Dashboard completo (cobertura, ejecuciones, fallos, flakiness, propuestas), pulido UX de todas las
-secciones, optimización de rendimiento medida, documentación de usuario, exportación de tests y de trazas,
-empaquetado/instalación.
+- ✅ **Dashboard** (`/api/dashboard` + página): agregado de datos reales — proyectos, tests por estado,
+  ejecuciones recientes con duraciones medidas, fallos, tests flaky, propuestas de mantenimiento pendientes,
+  cobertura de requisitos y actividad de IA. Degrada a ceros cuando repos opcionales no están cableados.
+- ✅ **Exportación de tests**: `GET /api/projects/:id/export` bundlea cada test como fuente Playwright nativa +
+  Test IR + Element Registry + flows + README (ejecutable con `npx playwright test`); botón de export en Tests.
+  Export de trazas JSONL ya existía (`/api/jobs/:id/trace.jsonl`).
+- ✅ **Rendimiento medido**: `pnpm benchmark:performance` compila la misma suite como IR (plataforma) y como
+  Playwright manuscrito, las ejecuta contra la misma app con el mismo engine y compara wall-clock. La salida
+  compilada ES Playwright nativo → sin overhead de ejecución (ratio medido ≈ 0.7–1.0; compilación IR ~19ms
+  incremental).
+- ✅ **Documentación de usuario**: `docs/USER_GUIDE.md` (flujo completo de punta a punta) + README actualizado.
+- ✅ **Empaquetado/instalación**: `pnpm install && pnpm build && pnpm dev` (API + UI construida servida por el
+  server). E2E gated y acceptance por fase como verificación.
 
-**Criterios de aceptación:** flujo completo demoable: proyecto → exploración → requisitos → casos → aprobación →
-build → suite → fallo → mantenimiento → informe; rendimiento de suite comparable a Playwright manual equivalente.
+**Criterios de aceptación:**
+1. ✅ Flujo completo demoable: proyecto → exploración → requisitos → casos → aprobación → build → suite → fallo
+   → mantenimiento → informe (Dashboard). Cada eslabón tiene su fase de aceptación (phase1–phase9) en verde.
+2. ✅ Rendimiento de suite comparable a Playwright manual equivalente: `pnpm benchmark:performance` PASS
+   (ratio compilada/manual < 2; la ejecución es Playwright nativo).
 
 ---
 

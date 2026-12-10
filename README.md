@@ -4,7 +4,7 @@ Plataforma de QA Automation asistida por IA con **ejecución determinista**: Pla
 automatización y una capa inteligente (descubrimiento, diseño, generación, diagnóstico, mantenimiento) que
 nunca interviene en la ejecución de los tests.
 
-> Estado: **Fase 9 — Intelligent Maintenance** (diagnóstico clasificado con evidencia + confianza, self-healing controlado como propuestas revisables, ciclo de vida aprobar/aplicar/revertir, UI Maintenance).
+> Estado: **Fase 10 — Product integration** (Dashboard agregado, exportación de tests como Playwright nativo, benchmark de rendimiento medido, documentación de usuario). Fases 0–9 completas.
 > Ver `docs/ROADMAP.md` para el plan completo y `docs/ARCHITECTURE.md` para el diseño.
 
 ## Requisitos
@@ -36,6 +36,7 @@ pnpm acceptance:phase6        # casos aprobados → IR → compilación → ejec
 pnpm acceptance:phase7        # grounding visual: canvas → coordenadas reales, DOM fallback, Liquid Fusion simulado
 pnpm acceptance:phase8        # calidad: informe real por suite, test debilitado marcado, mutation detectada
 pnpm acceptance:phase9        # mantenimiento: locator change → diagnóstico + propuesta + verde + revert; funcional no reparado
+pnpm benchmark:performance    # rendimiento de suite vs. Playwright manual equivalente
 pnpm generate:demo            # compila la IR de aceptación a generated/demo-project/ (inspección)
 SENTINELQA_E2E=1 pnpm vitest run packages/browser packages/explorer packages/server packages/recorder packages/visual apps/web   # e2e con Chromium real
 ```
@@ -51,6 +52,7 @@ docs/       ARCHITECTURE.md · ROADMAP.md · analysis.md · adr/
 
 ## Documentación
 
+- [Guía de usuario](docs/USER_GUIDE.md) — flujo completo de trabajo de punta a punta.
 - [Análisis crítico](docs/analysis.md) — riesgos, contradicciones y decisiones pendientes.
 - [Arquitectura](docs/ARCHITECTURE.md) — paquetes, contratos, modelo de datos, flujos.
 - [Roadmap](docs/ROADMAP.md) — fases, tareas y criterios de aceptación.
