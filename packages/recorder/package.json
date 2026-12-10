@@ -1,0 +1,25 @@
+{
+  "name": "@sentinelqa/recorder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Intelligent recorder (instructions §12): captures human interactions, identifies elements semantically with strict locator candidates, converts recordings to Test IR with observed/manual assertions, registers elements with evidence and detects reusable flows.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/browser": "workspace:*",
+    "@sentinelqa/compiler": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
