@@ -1,0 +1,22 @@
+{
+  "name": "@sentinelqa/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI provider abstraction: OpenAI-compatible client with capabilities, structured output cascade, retries, cancellation, tool allowlist and metrics (ADR-0004).",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/config": "workspace:*",
+    "@sentinelqa/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/elements" },
     { "path": "packages/config" },
+    { "path": "packages/ai" },
     { "path": "packages/db" },
     { "path": "packages/ir" },
     { "path": "packages/compiler" },
