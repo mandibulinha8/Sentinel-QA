@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ForbiddenActionError } from "@sentinelqa/core";
 import { BrowserEngine, type BrowserSession } from "./engine.js";
 import { validateCandidate } from "./locator.js";
+import type { RecordedDomEvent } from "./recording.js";
 
 /**
  * Browser engine integration tests.
@@ -280,5 +281,112 @@ describeMaybe("browser observation (e2e)", () => {
     expect(observation.url).toBeTruthy();
     expect(observation.elements.length).toBeGreaterThan(0);
     expect(observation.capturedAt).toBeTruthy();
+  });
+});
+
+const RECORD_FIXTURE_HTML = `<!doctype html>
+<html>
+  <head><title>Record fixture</title></head>
+  <body>
+    <h1>Profile</h1>
+    <form action="/save" method="post">
+      <label for="name">Name</label>
+      <input id="name" name="name" data-testid="profile.name" type="text" />
+      <select name="status" data-testid="profile.status">
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+      <label><input type="checkbox" name="notify" data-testid="profile.notify" /> Notify me</label>
+      <button type="submit" data-testid="profile.save">Save</button>
+    </form>
+    <a href="/other" data-testid="profile.other">Other page</a>
+    <div data-testid="profile.decoration">not interactive</div>
+  </body>
+</html>`;
+
+describeMaybe("interaction recorder (e2e)", () => {
+  let engine: BrowserEngine;
+
+  beforeAll(async () => {
+    engine = await BrowserEngine.create({ headless: true });
+  });
+
+  afterAll(async () => {
+    await engine?.close();
+  });
+
+  it("captures clicks, field edits, selections and form submission with semantic identity", async () => {
+    const session = await engine.newSession();
+    const events: RecordedDomEvent[] = [];
+    await session.page.setContent(RECORD_FIXTURE_HTML);
+    await session.enableRecording((event) => events.push(event));
+
+    await session.page.locator('[data-testid="profile.name"]').fill("Ada Lovelace");
+    await session.page.locator('[data-testid="profile.status"]').selectOption("inactive");
+    await session.page.locator('[data-testid="profile.notify"]').check();
+    await session.page.locator('[data-testid="profile.save"]').click();
+    await session.page.waitForTimeout(150);
+    await session.close();
+
+    // Text edits produce input + change events carrying the typed value.
+    const nameInputs = events.filter((event) => event.kind === "input" && event.element.testId === "profile.name");
+    expect(nameInputs.length).toBeGreaterThanOrEqual(1);
+    expect(nameInputs[nameInputs.length - 1]!.value).toBe("Ada Lovelace");
+
+    // Selecting an option produces a change event with the chosen value.
+    const statusChange = events.find((event) => event.kind === "change" && event.element.testId === "profile.status");
+    expect(statusChange).toBeDefined();
+    expect((statusChange as Extract<RecordedDomEvent, { kind: "change" }>).value).toBe("inactive");
+
+    // Checkbox produces click + change (checked state).
+    const notifyChange = events.find((event) => event.kind === "change" && event.element.testId === "profile.notify");
+    expect(notifyChange).toBeDefined();
+    expect((notifyChange as Extract<RecordedDomEvent, { kind: "change" }>).checked).toBe(true);
+
+    // The submit button click is recorded with its semantic identity.
+    const saveClick = events.find((event) => event.kind === "click" && event.element.testId === "profile.save");
+    expect(saveClick).toBeDefined();
+    const save = saveClick as Extract<RecordedDomEvent, { kind: "click" }>;
+    expect(save.element.role).toBe("button");
+    expect(save.element.accessibleName).toBe("Save");
+
+    // The form submission is recorded with its fields.
+    const submit = events.find((event) => event.kind === "submit");
+    expect(submit).toBeDefined();
+    const submitEvent = submit as Extract<RecordedDomEvent, { kind: "submit" }>;
+    expect(submitEvent.form.action).toBe("/save");
+    expect(submitEvent.form.fields.map((field) => field.name)).toContain("name");
+  });
+
+  it("ignores noise (non-interactive clicks) and records link identity", async () => {
+    const session = await engine.newSession();
+    const events: RecordedDomEvent[] = [];
+    await session.page.setContent(RECORD_FIXTURE_HTML);
+    await session.enableRecording((event) => events.push(event));
+
+    // Clicking a non-interactive element must NOT be recorded.
+    await session.page.locator('[data-testid="profile.decoration"]').click({ force: true });
+    await session.page.waitForTimeout(80);
+    const decorationEvents = events.filter((event) => "element" in event && event.element.testId === "profile.decoration");
+    expect(decorationEvents).toHaveLength(0);
+
+    // A link click is recorded with role=link and its href.
+    await session.page.locator('[data-testid="profile.other"]').click();
+    await session.page.waitForTimeout(80);
+    await session.close();
+
+    const linkClick = events.find((event) => event.kind === "click" && event.element.testId === "profile.other");
+    expect(linkClick).toBeDefined();
+    const link = linkClick as Extract<RecordedDomEvent, { kind: "click" }>;
+    expect(link.element.role).toBe("link");
+    expect(link.element.href).toBe("/other");
+  });
+
+  it("refuses to enable recording twice on the same session", async () => {
+    const session = await engine.newSession();
+    await session.page.setContent(RECORD_FIXTURE_HTML);
+    await session.enableRecording(() => undefined);
+    await expect(session.enableRecording(() => undefined)).rejects.toThrow(/already enabled/i);
+    await session.close();
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "playwright";
 import { collectSemanticData } from "./inpage.js";
 import { buildLocator, ensureCollectorShim } from "./locator.js";
+import { sentinelqaRecorderInit, type RecordedDomEvent } from "./recording.js";
 import type {
   ConsoleLogEntry,
   EngineConfig,
@@ -37,6 +38,20 @@ import type {
 
 const BROWSERS = { chromium, firefox, webkit } as const;
 
+/**
+ * Serializes the in-page recorder into a single self-sufficient script string.
+ *
+ * Transpilers with keepNames (tsx/esbuild) inject `__name(fn, "label")` calls
+ * for the recorder's named helpers; Playwright ships only the function source,
+ * so those calls would reference a missing helper in the page. Prepending a
+ * plain-string shim (never transformed) makes the script work under any
+ * transpiler and on every navigation (addInitScript).
+ */
+function recorderInitScriptSource(): string {
+  const shim = "if (typeof globalThis.__name === 'undefined') { globalThis.__name = function (target) { return target; }; }";
+  return `(function () { ${shim} ${sentinelqaRecorderInit.toString()} sentinelqaRecorderInit(); })();`;
+}
+
 export interface ConsoleCapture {
   readonly entries: ConsoleLogEntry[];
   clear(): void;
@@ -54,6 +69,7 @@ export class BrowserSession {
   readonly #config: EngineConfig;
   readonly #tracePath: string | undefined;
   #closed = false;
+  #recordingEnabled = false;
 
   constructor(page: Page, context: BrowserContext, config: EngineConfig, tracePath?: string) {
     this.id = newId("sess");
@@ -167,6 +183,29 @@ export class BrowserSession {
 
   get closed(): boolean {
     return this.#closed;
+  }
+
+  /**
+   * Installs the in-page interaction recorder (instructions §12). The QA's
+   * real clicks/edits/submissions are streamed to `onEvent` through an exposed
+   * binding. Must be called before navigating; the hook is re-installed on
+   * every navigation via addInitScript and once on the current document.
+   */
+  async enableRecording(onEvent: (event: RecordedDomEvent) => void): Promise<void> {
+    if (this.#recordingEnabled) {
+      throw new Error("Recording is already enabled on this session");
+    }
+    if (this.#closed) {
+      throw new Error("Cannot enable recording on a closed session");
+    }
+    this.#recordingEnabled = true;
+    const source = recorderInitScriptSource();
+    await this.page.exposeBinding("__sentinelqaRecordEvent", (_source, payload: RecordedDomEvent) => {
+      onEvent(payload);
+    });
+    await this.page.addInitScript(source);
+    // Inject into the current document too (addInitScript only runs on future loads).
+    await this.page.evaluate(source).catch(() => undefined);
   }
 
   async close(): Promise<void> {
