@@ -30,10 +30,10 @@ export const roleCandidateSchema = z
   })
   .superRefine((candidate, ctx) => {
     const { name, namePattern } = candidate.value;
-    if ((name === undefined) === (namePattern === undefined)) {
+    if (name !== undefined && namePattern !== undefined) {
       ctx.addIssue({
         code: "custom",
-        message: "role candidate requires exactly one of value.name / value.namePattern",
+        message: "role candidate accepts only one of value.name / value.namePattern",
         path: ["value"],
       });
     }

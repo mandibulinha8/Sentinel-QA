@@ -5,6 +5,7 @@
     { "path": "packages/elements" },
     { "path": "packages/config" },
     { "path": "packages/db" },
-    { "path": "packages/ir" }
+    { "path": "packages/ir" },
+    { "path": "packages/compiler" }
   ]
 }

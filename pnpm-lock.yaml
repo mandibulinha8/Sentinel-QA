@@ -198,6 +198,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15))
 
+  packages/compiler:
+    dependencies:
+      '@sentinelqa/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
+      '@sentinelqa/ir':
+        specifier: workspace:*
+        version: link:../ir
+
   packages/config:
     dependencies:
       '@sentinelqa/core':

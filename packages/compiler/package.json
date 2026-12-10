@@ -1,0 +1,22 @@
+{
+  "name": "@sentinelqa/compiler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic compiler from Test IR to a standalone native Playwright Test project.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "@sentinelqa/ir": "workspace:*"
+  }
+}

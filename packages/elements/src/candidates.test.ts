@@ -27,8 +27,12 @@ describe("locatorCandidateSchema", () => {
   it("rejects unknown strategies and malformed values", () => {
     expect(locatorCandidateSchema.safeParse({ strategy: "vibes", value: "x" }).success).toBe(false);
     expect(locatorCandidateSchema.safeParse({ strategy: "testid", value: "" }).success).toBe(false);
-    expect(locatorCandidateSchema.safeParse({ strategy: "role", value: { role: "button" } }).success).toBe(false);
-    expect(locatorCandidateSchema.safeParse({ strategy: "role", value: { role: "button", name: "a", namePattern: "b" } }).success).toBe(false);
+    // A role without name is valid (e.g. getByRole("alert")).
+    expect(locatorCandidateSchema.safeParse({ strategy: "role", value: { role: "button" } }).success).toBe(true);
+    // But not both name and namePattern.
+    expect(
+      locatorCandidateSchema.safeParse({ strategy: "role", value: { role: "button", name: "a", namePattern: "b" } }).success,
+    ).toBe(false);
   });
 
   it("defaults candidate meta through locatedCandidateSchema", () => {
