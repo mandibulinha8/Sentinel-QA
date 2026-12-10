@@ -23,8 +23,10 @@ import {
   migrate,
   openDatabase,
 } from "../packages/db/src/index.js";
+import { createKbRepository } from "../packages/kb/src/index.js";
 import { JobManager } from "../packages/runtime/src/index.js";
 import { createApp } from "../packages/server/src/app.js";
+import { registerExplorationHandler } from "../packages/server/src/jobs/exploration.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -38,6 +40,7 @@ async function main(): Promise<void> {
   const projects = createProjectsRepository(db);
   const jobs = createJobsRepository(db);
   const aiCalls = createAiCallsRepository(db);
+  const kb = createKbRepository(db);
 
   const jobManager = new JobManager({
     jobs,
@@ -49,25 +52,24 @@ async function main(): Promise<void> {
       maxDepth: config.budgets.defaultMaxDepth,
     },
   });
-  // Phase 2 registers no intelligent handlers yet (explorer/designer/builder
-  // arrive in later phases); submitting those kinds fails with a clear error
-  // until then — no fake work is ever simulated.
 
+  let aiService: ReturnType<typeof createAiService> | undefined;
   if (config.ai.providers.length > 0) {
-    const aiService = createAiService({
+    aiService = createAiService({
       config: config.ai,
       onCall: (metrics) => {
         aiCalls.record(metrics);
       },
     });
-    // Exposed for future orchestrators within this process.
-    void aiService;
   }
+
+  // Exploration job handler: deterministic core + optional AI reasoning.
+  registerExplorationHandler(jobManager, { db, aiService });
 
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager },
+    { config, projects, jobs, aiCalls, jobManager, kb },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();

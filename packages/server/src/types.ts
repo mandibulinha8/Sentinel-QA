@@ -1,5 +1,6 @@
 import type { SentinelConfig } from "@sentinelqa/config";
 import type { AiCallsRepository, JobsRepository, ProjectsRepository } from "@sentinelqa/db";
+import type { KbRepository } from "@sentinelqa/kb";
 import type { JobManager } from "@sentinelqa/runtime";
 import type { SentinelLogger } from "@sentinelqa/core";
 
@@ -11,7 +12,9 @@ export interface ServerDeps {
   aiCalls: AiCallsRepository;
   /** Required for job submission/control and the SSE stream. */
   jobManager: JobManager | undefined;
-  logger: SentinelLogger;
+  /** Knowledge graph access (phase 3+); routes degrade to 501 when absent. */
+  kb?: KbRepository;
+  logger?: SentinelLogger;
 }
 
 export interface ListResponse<T> {

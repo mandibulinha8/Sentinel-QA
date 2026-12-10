@@ -11,6 +11,8 @@
     { "path": "../core" },
     { "path": "../elements" },
     { "path": "../kb" },
+    { "path": "../config" },
+    { "path": "../ai" },
     { "path": "../browser" }
   ]
 }

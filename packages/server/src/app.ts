@@ -6,6 +6,7 @@ import { errorHandler } from "./errors.js";
 import { registerAiActivityRoutes } from "./routes/ai-activity.js";
 import { registerEventRoutes } from "./routes/events.js";
 import { registerJobRoutes } from "./routes/jobs.js";
+import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { buildSettingsView } from "./settings-view.js";
 import type { ServerDeps } from "./types.js";
@@ -56,6 +57,7 @@ export function createApp(deps: ServerDeps, options: CreateAppOptions = {}): Fas
   registerJobRoutes(app, deps);
   registerAiActivityRoutes(app, deps);
   registerEventRoutes(app, deps);
+  registerKnowledgeRoutes(app, deps);
 
   const staticDir = options.staticDir;
   if (staticDir !== undefined && existsSync(staticDir)) {

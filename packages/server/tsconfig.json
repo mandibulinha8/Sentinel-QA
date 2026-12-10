@@ -12,6 +12,10 @@
     { "path": "../config" },
     { "path": "../db" },
     { "path": "../ai" },
+    { "path": "../elements" },
+    { "path": "../kb" },
+    { "path": "../browser" },
+    { "path": "../explorer" },
     { "path": "../runtime" }
   ]
 }

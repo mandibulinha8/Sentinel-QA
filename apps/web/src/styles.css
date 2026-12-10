@@ -388,3 +388,63 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
 }
+
+/* Provenance badges (knowledge graph node detail). */
+.badge-observed {
+  background: #e7edff;
+  color: #1f5eff;
+}
+
+.badge-inferred {
+  background: #fdf3e7;
+  color: var(--warning);
+}
+
+.badge-documented {
+  background: #e2f5ea;
+  color: var(--success);
+}
+
+.badge-approved {
+  background: #d7f0e2;
+  color: #0f7a3d;
+  border-color: #0f7a3d44;
+}
+
+.metadata-code {
+  display: block;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f7f8fa;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+
+/* Explorer form fields. */
+form label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin: 12px 0 4px;
+  color: var(--muted);
+}
+
+form input[type="url"],
+form input[type="number"],
+form select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+form .form-row > div {
+  flex: 1;
+  min-width: 140px;
+}
+
+form button[type="submit"] {
+  margin-top: 16px;
+}

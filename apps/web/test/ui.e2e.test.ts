@@ -11,6 +11,7 @@ import {
   openDatabase,
 } from "@sentinelqa/db";
 import { JobManager, type JobContext } from "@sentinelqa/runtime";
+import { createKbRepository } from "@sentinelqa/kb";
 import { createApp } from "@sentinelqa/server";
 import { chromium, type Browser, type Page } from "playwright";
 
@@ -62,7 +63,47 @@ describeMaybe("web UI (e2e)", () => {
     });
     const aiCalls = createAiCallsRepository(db);
     const projects = createProjectsRepository(db);
-    projects.create({ name: "Reference App", description: "benchmark target" });
+    const project = projects.create({ name: "Reference App", description: "benchmark target" });
+
+    // Seed a small knowledge graph so the Knowledge Graph page has real data.
+    const kb = createKbRepository(db);
+    const appNode = kb.upsertNode({
+      kind: "application",
+      projectId: project.id,
+      name: "Reference App",
+      fingerprint: `app:${project.id}`,
+      provenance: "documented",
+    }).node;
+    const pageNode = kb.upsertNode({
+      kind: "page",
+      projectId: project.id,
+      parentId: appNode.id,
+      name: "Login",
+      urlPattern: "/login",
+      fingerprint: "page:/login",
+      provenance: "observed",
+    }).node;
+    const stateNode = kb.upsertNode({
+      kind: "state",
+      projectId: project.id,
+      parentId: pageNode.id,
+      name: "Login form",
+      urlPattern: "http://localhost:5199/login",
+      fingerprint: "state-login-form",
+      provenance: "observed",
+    }).node;
+    const formNode = kb.upsertNode({
+      kind: "form",
+      projectId: project.id,
+      parentId: pageNode.id,
+      name: "Credentials",
+      fingerprint: "form-credentials",
+      provenance: "observed",
+      metadata: { fields: [{ tag: "input", type: "email", name: "email", label: "Email", required: true }] },
+    }).node;
+    kb.connectEdge({ projectId: project.id, fromId: appNode.id, toId: pageNode.id, kind: "contains", provenance: "documented" });
+    kb.connectEdge({ projectId: project.id, fromId: pageNode.id, toId: stateNode.id, kind: "contains", provenance: "observed" });
+    kb.connectEdge({ projectId: project.id, fromId: stateNode.id, toId: formNode.id, kind: "contains", provenance: "observed" });
 
     const now = "2026-12-10T12:00:00.000Z";
     aiCalls.record({
@@ -99,7 +140,7 @@ describeMaybe("web UI (e2e)", () => {
     });
 
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -196,5 +237,43 @@ describeMaybe("web UI (e2e)", () => {
     await page.goto(`${baseUrl}/settings`);
     await page.getByText("Effective global configuration").waitFor({ timeout: 10_000 });
     await page.getByText("No providers configured").waitFor({ timeout: 5_000 });
+  });
+
+  it("renders the Explorer launch form against real projects", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/explorer`);
+    await page.getByTestId("exploration-form").waitFor({ timeout: 10_000 });
+    // The project select is populated from the real API.
+    const options = page.locator('[data-testid="explore-project-select"] option');
+    await page.getByTestId("explore-project-select").waitFor({ timeout: 5_000 });
+    // Options populate asynchronously (project list query); poll until present.
+    let optionCount = 0;
+    for (let attempt = 0; attempt < 50 && optionCount === 0; attempt++) {
+      optionCount = await options.count();
+      if (optionCount === 0) await new Promise((res) => setTimeout(res, 100));
+    }
+    // Other tests in this suite may have created extra projects; assert ours is present.
+    expect(optionCount).toBeGreaterThanOrEqual(1);
+    const optionTexts = await options.allInnerTexts();
+    expect(optionTexts).toContain("Reference App");
+    expect(await page.getByTestId("explore-url-input").isVisible()).toBe(true);
+    expect(await page.getByTestId("explore-submit").isEnabled()).toBe(true);
+  });
+
+  it("renders the knowledge graph from real persisted nodes", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/graph`);
+    // React Flow renders one .react-flow__node per seeded graph node.
+    await page.locator(".react-flow__node").first().waitFor({ timeout: 10_000 });
+    const nodeCount = await page.locator(".react-flow__node").count();
+    expect(nodeCount).toBe(4); // application, page, state, form
+    // The summary line reflects the real counts.
+    const summaryText = await page.getByTestId("graph-summary").innerText();
+    expect(summaryText).toContain("4 nodes");
+    // Clicking a node opens its provenance detail panel.
+    await page.locator(".react-flow__node").first().click();
+    await page.getByTestId("graph-node-detail").waitFor({ timeout: 5_000 });
+    const detailText = await page.getByTestId("graph-node-detail").innerText();
+    expect(detailText).toContain("Provenance");
   });
 });

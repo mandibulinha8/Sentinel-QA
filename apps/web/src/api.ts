@@ -112,6 +112,49 @@ export interface ApiError {
   details?: unknown;
 }
 
+export type KbNodeKind =
+  | "application" | "module" | "page" | "state" | "component" | "element" | "form" | "action"
+  | "endpoint" | "role" | "precondition" | "rule" | "requirement" | "test_case" | "test"
+  | "bug" | "evidence" | "change";
+
+export interface KbNode {
+  id: string;
+  kind: KbNodeKind;
+  projectId: string | null;
+  parentId: string | null;
+  name: string | null;
+  urlPattern: string | null;
+  fingerprint: string | null;
+  metadata: Record<string, unknown> | null;
+  provenance: string;
+  verifiedAt: string | null;
+  stale: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KbEdge {
+  id: string;
+  projectId: string;
+  fromId: string;
+  toId: string;
+  kind: string;
+  metadata: Record<string, unknown> | null;
+  provenance: string;
+  createdAt: string;
+}
+
+export interface KbGraph {
+  items: KbNode[];
+  edges: KbEdge[];
+}
+
+export interface KbSummary {
+  totalNodes: number;
+  staleNodes: number;
+  byKind: Array<{ kind: string; count: number }>;
+}
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -172,4 +215,18 @@ export const api = {
     summary: (): Promise<AiSummary> => http("/api/ai-activity/summary"),
   },
   settings: (): Promise<SettingsView> => http("/api/settings"),
+  kb: {
+    graph: (projectId: string, filter: { kind?: string; limit?: number; includeStale?: boolean } = {}): Promise<KbGraph> => {
+      const query = new URLSearchParams();
+      if (filter.kind) query.set("kind", filter.kind);
+      if (filter.limit) query.set("limit", String(filter.limit));
+      if (filter.includeStale) query.set("includeStale", "true");
+      const suffix = query.toString();
+      return http(`/api/projects/${encodeURIComponent(projectId)}/kb${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    node: (id: string): Promise<{ node: KbNode; edges: KbEdge[]; neighbors: KbNode[] }> =>
+      http(`/api/kb/nodes/${encodeURIComponent(id)}`),
+    summary: (projectId: string): Promise<KbSummary> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/kb/summary`),
+  },
 };

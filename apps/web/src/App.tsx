@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { useEffect } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { AiActivityPage } from "./pages/AiActivityPage";
+import { ExplorerPage } from "./pages/ExplorerPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
 import { JobsPage } from "./pages/JobsPage";
+import { KnowledgeGraphPage } from "./pages/KnowledgeGraphPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -24,6 +26,8 @@ const queryClient = new QueryClient({
 
 const NAV_ITEMS = [
   { to: "/projects", label: "Projects" },
+  { to: "/explorer", label: "Explorer" },
+  { to: "/graph", label: "Knowledge Graph" },
   { to: "/jobs", label: "Jobs" },
   { to: "/ai-activity", label: "AI Activity" },
   { to: "/settings", label: "Settings" },
@@ -69,7 +73,7 @@ function Layout({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="sidebar-footer">Phase 2 · deterministic core</div>
+        <div className="sidebar-footer">Phase 3 · knowledge + exploration</div>
       </aside>
       <main className="content">{children}</main>
     </div>
@@ -85,6 +89,8 @@ export function App() {
           <Routes>
             <Route path="/" element={<ProjectsPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/explorer" element={<ExplorerPage />} />
+            <Route path="/graph" element={<KnowledgeGraphPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:id" element={<JobDetailPage />} />
             <Route path="/ai-activity" element={<AiActivityPage />} />

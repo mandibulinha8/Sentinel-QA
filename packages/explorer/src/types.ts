@@ -84,8 +84,12 @@ export interface ExplorerOptions {
   };
   /** Optional semantic reasoner (AI) used to prioritize the frontier. */
   prioritize?: FrontierPrioritizer;
+  /** Optional AI inference of each new state's purpose (stored as inferred metadata). */
+  inferPurpose?: StatePurposeInferrer;
   /** Cooperative cancellation/abort checked between actions. */
   shouldStop?: () => boolean;
+  /** Job-manager control point (pause/resume/cancel) between actions. */
+  control?: ExplorerControl;
   onEvent?: (event: ExplorerEvent) => void;
   /** Milliseconds to wait after an action for the UI to settle. */
   settleMs?: number;
@@ -95,10 +99,35 @@ export interface ExplorerOptions {
  * Semantic prioritizer hook: given the current observation and the candidate
  * actions, returns an ordering (or filtered subset). Pure function of the
  * observation — the explorer never executes actions the reasoner invents
- * (instructions §19: the model prioritizes, algorithms execute).
+ * (instructions §19: the model prioritizes, algorithms execute). May be async
+ * (AI-backed); failures fall back to the deterministic default order.
  */
 export type FrontierPrioritizer = (input: {
   url: string;
   title: string;
   candidates: Array<{ key: string; role: string | null; name: string | null; testId: string | null }>;
-}) => Array<{ key: string }>;
+}) => Array<{ key: string }> | Promise<Array<{ key: string }>>;
+
+/** Semantic inference about one discovered state (AI, provenance=inferred). */
+export interface StatePurposeInput {
+  url: string;
+  title: string;
+  headings: string[];
+  forms: Array<{ name: string | null; fields: Array<{ tag: string; type: string | null; name: string | null; label: string | null; required: boolean }> }>;
+}
+
+export interface StatePurpose {
+  purpose: string;
+  functionality: string[];
+}
+
+export type StatePurposeInferrer = (input: StatePurposeInput) => Promise<StatePurpose | null>;
+
+/**
+ * Cooperative control point wired to the job manager: `checkpoint()` honors
+ * pause/resume and throws to cancel (the explorer propagates that error so the
+ * job lands in `cancelled`, not `finished`).
+ */
+export interface ExplorerControl {
+  checkpoint(): Promise<void>;
+}

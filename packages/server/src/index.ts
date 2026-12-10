@@ -6,3 +6,6 @@ export { registerProjectRoutes } from "./routes/projects.js";
 export { registerJobRoutes } from "./routes/jobs.js";
 export { registerAiActivityRoutes } from "./routes/ai-activity.js";
 export { registerEventRoutes } from "./routes/events.js";
+export { registerKnowledgeRoutes } from "./routes/knowledge.js";
+export { registerExplorationHandler, explorationParamsSchema } from "./jobs/exploration.js";
+export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";

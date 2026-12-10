@@ -120,6 +120,18 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
   const startOrigin = new URL(startUrl).origin;
   const allowedOrigins = safety.allowedOrigins ?? [startOrigin];
 
+  /** Job-manager control point (pause/resume/cancel); errors propagate. */
+  async function controlPoint(): Promise<void> {
+    if (options.control !== undefined) {
+      controlError = true;
+      try {
+        await options.control.checkpoint();
+      } finally {
+        controlError = false;
+      }
+    }
+  }
+
   const networkCapture = session.enableNetworkCapture();
   const application = kb.upsertNode({
     kind: "application",
@@ -137,6 +149,8 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
   let staleDetected = 0;
   let stoppedReason: ExplorerResult["stoppedReason"] = "completed";
   let stopReasonDetail: string | undefined;
+  /** True while inside options.control.checkpoint(): its errors must propagate. */
+  let controlError = false;
 
   const visitedFingerprints = new Map<string, string>(); // fingerprint → stateId
   const tried = new Set<string>(); // `${stateId}|${actionFingerprint}`
@@ -168,7 +182,7 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
   }
 
   /** Persists one observation as page/state/form/endpoint nodes; returns the state id. */
-  function recordObservation(observation: ObservationSnapshot): { stateId: string; isNew: boolean; fingerprint: string } {
+  async function recordObservation(observation: ObservationSnapshot): Promise<{ stateId: string; isNew: boolean; fingerprint: string }> {
     const fingerprint = fingerprintOf(observation);
     const url = new URL(observation.url);
     const path = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "") || "/";
@@ -227,6 +241,30 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     statesVisited += 1;
     kb.connectEdge({ projectId, fromId: page.id, toId: state.id, kind: "contains", provenance: "observed" });
     emit({ type: "state", message: `discovered state "${state.name}" at ${observation.url}`, fingerprint: fingerprint.hash });
+
+    // Best-effort semantic purpose inference (AI). Stored as inferred metadata;
+    // a failure never breaks exploration (deterministic core stays intact).
+    if (options.inferPurpose !== undefined) {
+      try {
+        const purpose = await options.inferPurpose({
+          url: observation.url,
+          title: observation.title,
+          headings: observation.headings,
+          forms: observation.forms.map((form) => ({ name: form.name, fields: form.fields })),
+        });
+        if (purpose !== null) {
+          kb.upsertNode({
+            kind: "state",
+            projectId,
+            fingerprint: fingerprint.hash,
+            provenance: "observed",
+            metadata: { reasoning: { ...purpose, provenance: "inferred", at: nowIso() } },
+          });
+        }
+      } catch {
+        // purpose inference is optional; ignore failures
+      }
+    }
 
     // Form nodes: structure deduplicated per page+state observation.
     for (const form of observation.forms) {
@@ -297,12 +335,13 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     emit({ type: "state", message: `exploration started at ${startUrl}` });
     await session.navigate(startUrl, "load");
     const initial = await session.captureObservation();
-    const initialRecord = recordObservation(initial);
+    const initialRecord = await recordObservation(initial);
     let currentStateId = initialRecord.stateId;
     let currentFingerprint = initialRecord.fingerprint;
     frontier.push({ stateId: currentStateId, depth: 0 });
 
     while (frontier.length > 0) {
+      await controlPoint();
       if (options.shouldStop?.() === true) {
         stoppedReason = "stopped";
         stopReasonDetail = "external stop requested";
@@ -351,16 +390,25 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
       if (options.prioritize !== undefined) {
         // The reasoner may reorder — never introduce actions the algorithm did not observe.
         const byKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
-        const suggestion = options.prioritize({
-          url: observation.url,
-          title: observation.title,
-          candidates: candidates.map((candidate) => ({
-            key: candidate.key,
-            role: candidate.role,
-            name: candidate.name,
-            testId: candidate.testId,
-          })),
-        });
+        let suggestion: Array<{ key: string }> = [];
+        try {
+          suggestion = await options.prioritize({
+            url: observation.url,
+            title: observation.title,
+            candidates: candidates.map((candidate) => ({
+              key: candidate.key,
+              role: candidate.role,
+              name: candidate.name,
+              testId: candidate.testId,
+            })),
+          });
+        } catch (error) {
+          // AI failure must never break exploration: fall back to the default order.
+          emit({
+            type: "error",
+            message: `prioritizer failed, using deterministic order: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
         const seen = new Set<string>();
         ordered = [];
         for (const item of suggestion) {
@@ -376,6 +424,7 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
       }
 
       for (const candidate of ordered) {
+        await controlPoint();
         if (options.shouldStop?.() === true) {
           stoppedReason = "stopped";
           stopReasonDetail = "external stop requested";
@@ -434,7 +483,7 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
         const after = await session.captureObservation();
         const afterFp = fingerprintOf(after);
         recordEndpoints(networkCapture.entries.slice(networkBefore), currentStateId);
-        const afterRecord = recordObservation(after);
+        const afterRecord = await recordObservation(after);
         kb.connectEdge({
           projectId,
           fromId: currentStateId,
@@ -464,6 +513,7 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
       }
     }
   } catch (error) {
+    if (controlError) throw error; // cooperative cancellation propagates to the job manager
     stoppedReason = "error";
     stopReasonDetail = error instanceof Error ? error.message : String(error);
     emit({ type: "error", message: `exploration error: ${stopReasonDetail}` });
