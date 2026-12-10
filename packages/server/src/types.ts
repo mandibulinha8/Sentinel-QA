@@ -6,6 +6,7 @@ import type {
   JobsRepository,
   MaintenanceRepository,
   ProjectsRepository,
+  TestRunsRepository,
   TestsRepository,
 } from "@sentinelqa/db";
 import type { KbRepository } from "@sentinelqa/kb";
@@ -30,6 +31,8 @@ export interface ServerDeps {
   design?: DesignRepository;
   /** Repair proposal persistence + lifecycle (phase 9+); routes degrade to 501. */
   maintenance?: MaintenanceRepository;
+  /** Test execution persistence (runs + results); dashboard degrades when absent. */
+  testRuns?: TestRunsRepository;
   logger?: SentinelLogger;
 }
 

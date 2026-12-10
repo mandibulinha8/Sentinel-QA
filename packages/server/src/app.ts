@@ -8,6 +8,7 @@ import { registerEventRoutes } from "./routes/events.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { registerDesignRoutes } from "./routes/design.js";
 import { registerMaintenanceRoutes } from "./routes/maintenance.js";
+import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { registerRecordingRoutes } from "./routes/recording.js";
@@ -66,6 +67,7 @@ export function createApp(deps: ServerDeps, options: CreateAppOptions = {}): Fas
   registerTestsRoutes(app, deps);
   registerDesignRoutes(app, deps);
   registerMaintenanceRoutes(app, deps);
+  registerDashboardRoutes(app, deps);
 
   const staticDir = options.staticDir;
   if (staticDir !== undefined && existsSync(staticDir)) {

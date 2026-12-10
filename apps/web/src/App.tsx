@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { AiActivityPage } from "./pages/AiActivityPage";
 import { BuildPage } from "./pages/BuildPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { DesignPage } from "./pages/DesignPage";
 import { ExplorerPage } from "./pages/ExplorerPage";
 import { JobDetailPage } from "./pages/JobDetailPage";
@@ -33,6 +34,7 @@ const queryClient = new QueryClient({
 });
 
 const NAV_ITEMS = [
+  { to: "/dashboard", label: "Dashboard" },
   { to: "/projects", label: "Projects" },
   { to: "/explorer", label: "Explorer" },
   { to: "/record", label: "Recorder" },
@@ -88,7 +90,7 @@ function Layout({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="sidebar-footer">Phase 9 · intelligent maintenance</div>
+        <div className="sidebar-footer">Phase 10 · product integration</div>
       </aside>
       <main className="content">{children}</main>
     </div>
@@ -102,7 +104,8 @@ export function App() {
         <LiveEventsBridge />
         <Layout>
           <Routes>
-            <Route path="/" element={<ProjectsPage />} />
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/explorer" element={<ExplorerPage />} />
             <Route path="/record" element={<RecordingPage />} />

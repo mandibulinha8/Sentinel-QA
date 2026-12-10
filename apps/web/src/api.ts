@@ -245,6 +245,44 @@ export interface RepairProposalRecord {
   updatedAt: string;
 }
 
+// -- Dashboard (phase 10) -------------------------------------------------------
+
+export interface DashboardRunSummary {
+  id: string;
+  projectId: string | null;
+  status: string;
+  startedAt: string;
+  finishedAt: string | null;
+  passed: number;
+  failed: number;
+  flaky: number;
+  skipped: number;
+  durationMs: number;
+}
+
+export interface DashboardFlakyTest {
+  testId: string;
+  title: string;
+  results: number;
+  passed: number;
+  failed: number;
+  flaky: number;
+}
+
+export interface DashboardView {
+  projects: { total: number };
+  tests: { total: number; byStatus: Record<string, number> };
+  runs: {
+    total: number;
+    totals: { passed: number; failed: number; flaky: number; skipped: number };
+    recent: DashboardRunSummary[];
+  };
+  flaky: DashboardFlakyTest[];
+  maintenance: { proposed: number; approved: number; applied: number; reverted: number; rejected: number };
+  coverage: { requirementsTotal: number; requirementsCovered: number };
+  ai: { totalCalls: number; okCalls: number; errorCalls: number; promptTokens: number; completionTokens: number };
+}
+
 export interface AssertionInput {
   target: { element?: string } | { url?: true } | { title?: true };
   check: string;
@@ -446,5 +484,13 @@ export const api = {
       http(`/api/projects/${encodeURIComponent(projectId)}/maintenance/proposals/${encodeURIComponent(proposalId)}/revert`, {
         method: "POST",
       }),
+  },
+  dashboard: {
+    get: (projectId?: string): Promise<DashboardView> => {
+      const query = new URLSearchParams();
+      if (projectId) query.set("projectId", projectId);
+      const suffix = query.toString();
+      return http(`/api/dashboard${suffix !== "" ? `?${suffix}` : ""}`);
+    },
   },
 };

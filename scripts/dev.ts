@@ -23,6 +23,7 @@ import {
   createJobsRepository,
   createMaintenanceRepository,
   createProjectsRepository,
+  createTestRunsRepository,
   createTestsRepository,
   migrate,
   openDatabase,
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
     forbidFragile: config.locatorPolicy.forbidFragile,
   });
   const maintenance = createMaintenanceRepository(db);
+  const testRuns = createTestRunsRepository(db);
 
   const jobManager = new JobManager({
     jobs,
@@ -125,7 +127,7 @@ async function main(): Promise<void> {
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design, maintenance },
+    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements, design, maintenance, testRuns },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();

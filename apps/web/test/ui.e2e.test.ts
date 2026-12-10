@@ -10,6 +10,7 @@ import {
   createJobsRepository,
   createMaintenanceRepository,
   createProjectsRepository,
+  createTestRunsRepository,
   createTestsRepository,
   migrate,
   openDatabase,
@@ -321,8 +322,14 @@ describeMaybe("web UI (e2e)", () => {
       affectedTests: ["REC-UI-1"],
     });
 
+    // A finished run so the Dashboard has real execution data (phase 10).
+    const testRuns = createTestRunsRepository(db);
+    const dashboardRun = testRuns.startRun({ projectId: project.id });
+    testRuns.addResult({ runId: dashboardRun.id, testId: "REC-UI-1", title: "Recorded login", status: "passed", durationMs: 1200 });
+    testRuns.finishRun(dashboardRun.id, { status: "finished" });
+
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design, maintenance },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements, design, maintenance, testRuns },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -699,5 +706,20 @@ describeMaybe("web UI (e2e)", () => {
     const submit2 = elementsBody2.items.find((item) => item.logicalId === "login.submit");
     expect(submit2!.candidates.some((candidate) => candidate.candidate.value === "login.submit")).toBe(true);
     expect(submit2!.candidates.some((candidate) => candidate.candidate.value === "login.signIn")).toBe(false);
+  });
+
+  it("renders the dashboard with real aggregated data", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/dashboard`);
+    await page.getByTestId("dashboard-stats").waitFor({ timeout: 10_000 });
+    // The seeded run is reflected in the recent executions table.
+    await page.getByTestId("dashboard-run-row").first().waitFor({ timeout: 10_000 });
+    const runsText = await page.getByTestId("dashboard-runs").innerText();
+    expect(runsText).toContain("finished"); // the seeded run's status
+    // Stats reflect real projects/tests (at least the seeded ones).
+    const projectsStat = await page.getByTestId("stat-projects").locator(".summary-value").innerText();
+    expect(Number(projectsStat)).toBeGreaterThanOrEqual(1);
+    const testsStat = await page.getByTestId("stat-tests").locator(".summary-value").innerText();
+    expect(Number(testsStat)).toBeGreaterThanOrEqual(1);
   });
 });

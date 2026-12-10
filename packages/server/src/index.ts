@@ -11,6 +11,8 @@ export { registerRecordingRoutes } from "./routes/recording.js";
 export { registerTestsRoutes } from "./routes/tests.js";
 export { registerDesignRoutes } from "./routes/design.js";
 export { registerMaintenanceRoutes } from "./routes/maintenance.js";
+export { registerDashboardRoutes } from "./routes/dashboard.js";
+export { buildDashboardView, type DashboardView } from "./dashboard-view.js";
 export { registerExplorationHandler, explorationParamsSchema } from "./jobs/exploration.js";
 export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";
 export { registerDesignHandler, designParamsSchema } from "./jobs/design.js";
