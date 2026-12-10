@@ -573,12 +573,23 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
           fingerprint: afterFp.hash,
         });
 
-        if (afterRecord.isNew && depth + 1 <= budget.maxDepth) {
+        if (afterRecord.isNew && depth + 1 <= budget.maxDepth && after.url === observation.url) {
+          // Same-URL transient state (dialog, inline error): it can ONLY be
+          // explored while the page shows it. Put it ABOVE the re-enqueued
+          // current state so it is expanded immediately — otherwise it sinks
+          // to the frontier bottom and, when popped, the page has moved on:
+          // it is lost as "unrecoverable transient" together with its untried
+          // candidates.
+          frontier.push({ stateId, depth });
           frontier.push({ stateId: afterRecord.stateId, depth: depth + 1 });
+        } else {
+          if (afterRecord.isNew && depth + 1 <= budget.maxDepth) {
+            frontier.push({ stateId: afterRecord.stateId, depth: depth + 1 });
+          }
+          // Re-enqueue the current state so its remaining sibling actions are
+          // still tried (recovery navigates back to its recorded URL).
+          frontier.push({ stateId, depth });
         }
-        // Re-enqueue the current state so its remaining sibling actions are
-        // still tried (recovery navigates back to its recorded URL).
-        frontier.push({ stateId, depth });
         currentStateId = afterRecord.stateId;
         currentFingerprint = afterFp.hash;
         // One action per expansion: siblings are handled on re-pop.
