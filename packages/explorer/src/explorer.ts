@@ -219,6 +219,8 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
     const existing = existingId !== undefined ? kb.getNode(existingId) : kb.findByFingerprint(projectId, "state", fingerprint.hash);
     if (existing !== undefined) {
       visitedFingerprints.set(fingerprint.hash, existing.id);
+      // Rediscovery is re-verification: the state is current again.
+      kb.markVerified([existing.id]);
       return { stateId: existing.id, isNew: false, fingerprint: fingerprint.hash };
     }
 
@@ -334,6 +336,9 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
   try {
     emit({ type: "state", message: `exploration started at ${startUrl}` });
     await session.navigate(startUrl, "load");
+    // Let SPAs finish their initial render/redirect before the first capture
+    // (transient "restoring…" states must not become knowledge).
+    await sleep(settleMs);
     const initial = await session.captureObservation();
     const initialRecord = await recordObservation(initial);
     let currentStateId = initialRecord.stateId;
@@ -364,8 +369,8 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
       if (currentFingerprint !== stateNode.fingerprint) {
         const recordedUrl = typeof stateNode.metadata?.["url"] === "string" ? (stateNode.metadata["url"] as string) : null;
         if (recordedUrl === null) {
-          kb.markStale([stateId], true);
-          staleDetected += 1;
+          // Transient states (modals, inline errors) are not URL-addressable;
+          // skipping recovery is expected and does NOT mean the state is stale.
           emit({ type: "skipped", message: `state ${stateId} is not recoverable (no URL recorded)` });
           continue;
         }
@@ -374,9 +379,9 @@ export async function explore(session: BrowserSession, kb: KbRepository, options
         const recovered = await session.captureObservation();
         const recoveredFp = fingerprintOf(recovered);
         if (recoveredFp.hash !== stateNode.fingerprint) {
-          kb.markStale([stateId], true);
-          staleDetected += 1;
-          emit({ type: "skipped", message: `state ${stateId} changed since discovery (fingerprint mismatch on recovery)` });
+          // The URL now renders a different state. This is normal for transient
+          // DOM states; genuine churn is detected by recordObservation instead.
+          emit({ type: "skipped", message: `state ${stateId} could not be recovered via its URL (transient state)` });
           continue;
         }
         currentFingerprint = recoveredFp.hash;

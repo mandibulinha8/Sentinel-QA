@@ -5,6 +5,23 @@ import { collectSemanticData } from "./inpage.js";
 import type { CandidateValidation, ElementIdentity, ExpectedIdentity } from "./types.js";
 
 /**
+ * Some transpilers (tsx/esbuild with keepNames) inject `__name(fn, "label")`
+ * calls into the in-page collector for its named helpers. Playwright
+ * serializes only the collector's own source for `evaluate`, so those calls
+ * would reference a helper missing in the browser. Defining a harmless
+ * identity shim on the page makes the serialized collector self-contained;
+ * it is a no-op when no such calls are injected (Vite/vitest, tsc dist).
+ */
+export async function ensureCollectorShim(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const scope = globalThis as Record<string, unknown>;
+    if (scope["__name"] === undefined) {
+      scope["__name"] = (target: unknown) => target;
+    }
+  });
+}
+
+/**
  * Runtime locator construction from registry candidates (ADR-0006).
  *
  * The compiler generates locator *code*; this module builds live Playwright
@@ -75,6 +92,7 @@ export async function validateCandidate(
   let actual: ElementIdentity | null = null;
 
   if (expected !== null && count >= 1) {
+    await ensureCollectorShim(page);
     actual = (await locator.first().evaluate(collectSemanticData, {
       mode: "identity",
     })) as ElementIdentity;

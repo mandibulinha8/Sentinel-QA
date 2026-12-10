@@ -14,7 +14,7 @@ import {
   type Page,
 } from "playwright";
 import { collectSemanticData } from "./inpage.js";
-import { buildLocator } from "./locator.js";
+import { buildLocator, ensureCollectorShim } from "./locator.js";
 import type {
   ConsoleLogEntry,
   EngineConfig,
@@ -86,6 +86,7 @@ export class BrowserSession {
    * and the element registry in later phases).
    */
   async captureSemanticSnapshot(maxElements = 400): Promise<SemanticSnapshot> {
+    await ensureCollectorShim(this.page);
     const elements = (await this.page.evaluate(collectSemanticData, {
       mode: "snapshot",
       maxElements,
@@ -104,6 +105,7 @@ export class BrowserSession {
    * and the exploration frontier.
    */
   async captureObservation(maxElements = 400): Promise<ObservationSnapshot> {
+    await ensureCollectorShim(this.page);
     const result = (await this.page.evaluate(collectSemanticData, {
       mode: "observe",
       maxElements,

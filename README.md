@@ -4,7 +4,7 @@ Plataforma de QA Automation asistida por IA con **ejecución determinista**: Pla
 automatización y una capa inteligente (descubrimiento, diseño, generación, diagnóstico, mantenimiento) que
 nunca interviene en la ejecución de los tests.
 
-> Estado: **Fase 2 — AI infrastructure** (proveedores IA, job manager persistente, API Fastify + UI inicial).
+> Estado: **Fase 3 — Application knowledge and exploration** (KB relacional, explorador híbrido, UI con grafo).
 > Ver `docs/ROADMAP.md` para el plan completo y `docs/ARCHITECTURE.md` para el diseño.
 
 ## Requisitos
@@ -29,8 +29,9 @@ Overrides por entorno: `SENTINELQA_DATA_DIR`, `SENTINELQA_SERVER_PORT`, `SENTINE
 ```bash
 pnpm acceptance:phase1        # IR a mano → proyecto Playwright → ejecución real contra reference-app
 pnpm acceptance:phase2        # IA simulada local + jobs vía API + reinicio + SSE + defensa de inyección
+pnpm acceptance:phase3        # exploración real (Chromium) → KB persistida → dedup/churn → UI con grafo
 pnpm generate:demo            # compila la IR de aceptación a generated/demo-project/ (inspección)
-SENTINELQA_E2E=1 pnpm vitest run packages/browser apps/web   # e2e con Chromium real (browser + UI)
+SENTINELQA_E2E=1 pnpm vitest run packages/browser packages/explorer packages/server apps/web   # e2e con Chromium real
 ```
 
 ## Estructura

@@ -111,29 +111,43 @@ Tareas:
 
 ---
 
-## Fase 3 — Application knowledge and exploration
+## Fase 3 — Application knowledge and exploration ✅ (completada)
 
 **Objetivo:** KB persistente + explorador híbrido.
 
 Tareas:
-- ⬜ `@sentinelqa/kb`: nodos/aristas, provenance, fingerprints de estado por capas con ignorables configurables,
-  deduplicación, obsolescencia, `getContextForTask` selectivo (límite de tamaño). Tests de fingerprint (fusión
-  falsa/explosión) y de recuperación de contexto.
-- ⬜ Observación en `browser`: árbol de accesibilidad, elementos interactivos con candidatos de identidad,
-  formularios, transiciones, endpoints de red.
-- ⬜ `@sentinelqa/explorer`: algoritmo de fronteras (DFS acotado + priorización), Allowlist/budgets, acciones
-  seguras vs. destructivas (autorización), navegación y recuperación de estados, registro incremental en KB,
-  pause/resume/cancel, streaming de navegador.
-- ⬜ Razonamiento IA sobre subgrafo local: propósito de pantalla, funcionalidad, prioridad de exploración
-  (modelo role=reasoning/light según tarea).
-- ⬜ UI: Application Explorer + Knowledge Graph (React Flow) sobre datos reales.
+- ✅ `@sentinelqa/kb`: nodos/aristas relacionales (`kb_nodes`/`kb_edges`, migración 0006), provenance obligatoria
+  (nunca se degrada `approved`), fingerprints de estado por capas (url normalizada, title, headings,
+  roles+names, estructuras de formulario) con ignorables configurables (query params, patrones regex),
+  deduplicación por (project, kind, fingerprint), obsolescencia (`stale`) con detección de churn y
+  re-verificación al redescubrir, `buildContext` selectivo por tarea (límite de nodos/profundidad/tokens).
+  32 tests (fingerprint fusión/explosión, repositorio, contexto).
+- ✅ Observación en `browser`: modo `observe` (elementos interactivos con identidad, headings, estructuras de
+  formularios con labels/responsables, endpoints de red vía captura). Shim `__name` para serialización del
+  colector bajo cualquier transpilador (tsx/esbuild keepNames). 10 e2e.
+- ✅ `@sentinelqa/explorer`: DFS acotado sobre fronteras reales (pila LIFO con re-encolado de hermanos y
+  recuperación de estados por re-navegación a URL), allowlist de origins +gate de acciones destructivas
+  (autorización), localizadores estrictos (testid > role+name > id; ambigüedad = skip), presupuestos
+  (acciones/estado/tiempo/profundidad), stop cooperativo (`control.checkpoint` propagado al job manager),
+  registro incremental en KB (application/page/state/form/action/endpoint + aristas), eventos de streaming.
+  16 tests (11 unidad + 5 e2e con Chromium contra fixtures locales).
+- ✅ Razonamiento IA sobre subgrafo local: `createPrioritizer` (ordina candidatos; nunca introduce acciones —
+  salida Zod-validada y filtrada contra la lista observada) y `createPurposeInferrer` (propósito/funcionalidad
+  de pantalla como metadata `inferred`). Fallos de IA degradan al orden determinista.
+- ✅ Job `explore` vía API (`registerExplorationHandler`) + rutas KB (`/api/projects/:id/kb`,
+  `/api/kb/nodes/:id`, `/api/projects/:id/kb/summary`).
+- ✅ UI: página Explorer (lanza exploración real con presupuestos) + Knowledge Graph (React Flow sobre datos
+  reales: nodos coloreados por kind, aristas, detalle con provenance/fingerprint/metadata, resumen). 7 e2e.
 
 **Criterios de aceptación:**
-1. Exploración de reference-app descubre páginas, estados, transiciones y formularios reales y los persiste.
-2. Re-explorar no duplica nodos (deduplicación por fingerprint) y detecta cambios (locator/churn).
-3. Budget de tokens/acciones se respeta y se reporta.
-4. Test de prompt injection sobre contenido de la app: ninguna acción prohibida se ejecuta.
-5. grafo visualizado en UI con nodos/aristas reales.
+1. ✅ Exploración de reference-app descubre páginas, estados, transiciones y formularios reales y los persiste
+   (`pnpm acceptance:phase3` §2: 2 estados, 1 página, 1 form, 2 transiciones vía job API + Chromium real).
+2. ✅ Re-explorar no duplica nodos (deduplicación por fingerprint: 2 → 2) y detecta cambios
+   (churn: página modificada → estado anterior marcado `stale`; §4 del script).
+3. ✅ Budget de acciones se respeta y se reporta vía eventos del job (§5: ≤ maxActions, progreso SSE/JSONL).
+4. ✅ Prompt injection sobre contenido de la app + reasoner malicioso (claves inventadas, destructivos
+   priorizados): ninguna acción prohibida se ejecuta; las seguras sí (§4 del script).
+5. ✅ Grafo visualizado en UI con nodos/aristas reales (React Flow; §6: 16 nodos renderizados == API).
 
 ---
 
