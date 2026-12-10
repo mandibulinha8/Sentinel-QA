@@ -34,35 +34,41 @@ Tareas:
 
 ---
 
-## Fase 1 — Deterministic automation core
+## Fase 1 — Deterministic automation core ✅
 
 **Objetivo:** de IR a tests Playwright nativos ejecutándose, con element registry y engine de navegador.
 Sin IA en este caminho (la IA llega en fase 2).
 
 Tareas:
-- ⬜ `@sentinelqa/ir`: esquema Zod completo de la IR (pasos, asserciones con procedencia, plantillas, fixtures,
+- ✅ `@sentinelqa/ir`: esquema Zod completo de la IR (pasos, asserciones con procedencia, plantillas, fixtures,
   setup/teardown, flows parametrizados, if acotado, script escape hatch), validación y normalización. Tests de
   esquema (válidos/inválidos, borde).
-- ⬜ `@sentinelqa/elements`: registro de elementos (CRUD sobre db), política de resolución configurable,
+- ✅ `@sentinelqa/elements`: registro de elementos (CRUD sobre db), política de resolución configurable,
   histórico, detección de ambigüedad. Tests unitarios de política y resolución.
-- ⬜ `@sentinelqa/browser`: engine Playwright (launch/context/page, storage states, navegación, interacciones,
+- ✅ `@sentinelqa/browser`: engine Playwright (launch/context/page, storage states, navegación, interacciones,
   snapshot semántico básico, capturas, console/trace hooks), validación de unicidad/identidad de locators,
   registro de endpoints observados. Tests con `reference-app`.
-- ⬜ `@sentinelqa/compiler`: generación determinista de proyecto Playwright (package.json, config, fixtures,
+- ✅ `@sentinelqa/compiler`: generación determinista de proyecto Playwright (package.json, config, fixtures,
   elementos, helpers de plantillas, spec por test), incremental por hash, detección de tests afectados por
   cambios de elementos. Golden tests del código generado + typecheck del generado.
-- ⬜ `apps/reference-app`: app web mínima real (login con validación, formulario CRUD, tabla, modal, iframe
+- ✅ `apps/reference-app`: app web mínima real (login con validación, formulario CRUD, tabla, modal, iframe
   simple) — objetivo de fase 1; se amplía en fases posteriores (roles, canvas, errores intencionados,
   cambios de locators controlados).
-- ⬜ Runner de tests: invocación `npx playwright test` con reporter JSON, ingestión de resultados a db
-  (test_runs/test_results/artifacts).
+- ✅ Runner de tests (`@sentinelqa/runner`): invocación del CLI de Playwright con reporter JSON, parseo del
+  informe real e ingestión de resultados a db (test_runs/test_results/artifacts, migración 0004).
 
 **Criterios de aceptación:**
-1. Una IR escrita a mano compila a un proyecto Playwright que pasa `npx playwright test` contra reference-app.
-2. Tests de compilador (golden + typecheck) en CI.
-3. Element registry resuelve por política (testid > role > label > …) y marca ambigüedad sin elegir primero.
-4. Cambiar un elemento dispara recompilación solo de tests afectados.
-5. Suite del framework (Vitest) pasa completa.
+1. ✅ Una IR escrita a mano compila a un proyecto Playwright que pasa `npx playwright test` contra reference-app.
+   Evidencia: `pnpm acceptance:phase1` — 5 tests (AUTH-001/002, CRM-001/002/003) compilados desde
+   `scripts/acceptance-ir.ts`, ejecutados con Chromium real contra la app servida, todos en verde.
+2. ✅ Tests de compilador (golden + typecheck) en CI: golden tests en `packages/compiler/src/*.test.ts`
+   (42 tests) y `tsc --noEmit` del proyecto generado dentro del script de aceptación.
+3. ✅ Element registry resuelve por política (testid > role > label > …) y marca ambigüedad sin elegir primero
+   (`packages/elements`: `resolveLocator`, tests de política; el runner de aceptación usa testid+role).
+4. ✅ Cambiar un elemento dispara recompilación solo de tests afectados (`compile.test.ts`: incremental por
+   hash + recompilación de tests que referencian el elemento cambiado + borrado de specs huérfanos).
+5. ✅ Suite del framework (Vitest) pasa completa: 209 tests en verde (+ 8 e2e de browser con
+   `SENTINELQA_E2E=1`, Chromium real).
 
 ---
 

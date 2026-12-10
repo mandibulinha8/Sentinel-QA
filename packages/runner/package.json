@@ -1,0 +1,21 @@
+{
+  "name": "@sentinelqa/runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Test runner: spawns the generated Playwright project with the JSON reporter, parses results and ingests them into the database.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/db": "workspace:*"
+  }
+}

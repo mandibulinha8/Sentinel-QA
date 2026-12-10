@@ -1,0 +1,22 @@
+{
+  "name": "@sentinelqa/browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright engine: sessions, navigation, semantic snapshots, locator construction and validation.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@sentinelqa/core": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
+    "playwright": "^1.65.2"
+  }
+}

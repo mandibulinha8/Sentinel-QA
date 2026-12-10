@@ -547,7 +547,7 @@ function emitTestBody(test: TestIr, code: Code, state: EmitState): void {
   if (test.matrix !== undefined) {
     code.line(`const rows: Array<Record<string, unknown>> = ${json(test.matrix)};`);
     code.line();
-    code.open("rows.forEach((row, rowIndex) => {");
+    code.openRaw("rows.forEach((row, rowIndex) => {");
     // The row interpolation must survive into the generated code.
     code.open(`test(\`${tsTemplateSafe(test.name)} [row \${rowIndex + 1}]\`, async ({ page }, testInfo) =>`);
     emitRuntime("row");
@@ -560,8 +560,8 @@ function emitTestBody(test: TestIr, code: Code, state: EmitState): void {
     } else {
       emitBody();
     }
-    code.close();
-    code.close();
+    code.close(");");
+    code.close(");");
     return;
   }
 
@@ -576,7 +576,7 @@ function emitTestBody(test: TestIr, code: Code, state: EmitState): void {
   } else {
     emitBody();
   }
-  code.close();
+  code.close(");");
 }
 
 // ---------------------------------------------------------------------------

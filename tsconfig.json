@@ -6,6 +6,8 @@
     { "path": "packages/config" },
     { "path": "packages/db" },
     { "path": "packages/ir" },
-    { "path": "packages/compiler" }
+    { "path": "packages/compiler" },
+    { "path": "packages/browser" },
+    { "path": "packages/runner" }
   ]
 }

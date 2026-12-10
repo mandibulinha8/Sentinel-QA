@@ -1,5 +1,4 @@
-import type { LocatorCandidate } from "@sentinelqa/elements";
-import { escapeCssAttributeValue } from "./util.js";
+import { attributeSelector, type LocatorCandidate } from "@sentinelqa/elements";
 
 /**
  * Locator code generation (ADR-0003 / ADR-0006).
@@ -12,10 +11,6 @@ import { escapeCssAttributeValue } from "./util.js";
 export class LocatorCodeError extends Error {}
 
 const CSS_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
-
-function attributeSelector(attribute: string, value: string): string {
-  return `[${attribute}="${escapeCssAttributeValue(value)}"]`;
-}
 
 function json(value: string): string {
   return JSON.stringify(value);

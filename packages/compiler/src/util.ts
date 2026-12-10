@@ -48,11 +48,6 @@ export function jsonLiteral(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-/** Escapes a value for use inside a CSS attribute selector (quoted). */
-export function escapeCssAttributeValue(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
-}
-
 /** Simple indentation-aware line builder for generated code. */
 export class Code {
   readonly lines: string[] = [];
@@ -88,10 +83,16 @@ export class Code {
     this.#indent += 1;
   }
 
-  /** Closes the brace block opened with `open`. */
-  close(): void {
+  /** Opens a block whose header already contains its opening brace (e.g. forEach callbacks). */
+  openRaw(header: string): void {
+    this.line(header);
+    this.#indent += 1;
+  }
+
+  /** Closes the brace block opened with `open`/`openRaw`, optionally with a suffix (e.g. ");"). */
+  close(suffix = ""): void {
     this.#indent -= 1;
-    this.line("}");
+    this.line(`}${suffix}`);
   }
 
   /** Closes the current block and opens a sibling one (e.g. "} else {"). */

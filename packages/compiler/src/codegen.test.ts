@@ -111,6 +111,20 @@ describe("buildSpecFile: basic steps", () => {
     expect(result.source).toContain("await login_submit(ctx.page).click({ timeout: 1500 });");
   });
 
+  it("closes the generated spec with balanced call parentheses", () => {
+    const simple = build({ ...baseTest, steps: [{ kind: "navigate", target: "/login" }] });
+    expect(simple.source.trimEnd().endsWith("});")).toBe(true);
+
+    const matrix = build({
+      ...baseTest,
+      matrix: [{ email: "a@b.c" }],
+      steps: [{ kind: "navigate", target: "/login" }],
+    });
+    const lines = matrix.source.trimEnd().split("\n");
+    expect(lines[lines.length - 1]).toBe("});"); // closes rows.forEach(...)
+    expect(lines[lines.length - 2]).toBe("  });"); // closes test(...)
+  });
+
   it("emits variable, title, value and count assertions", () => {
     const result = build({
       ...baseTest,

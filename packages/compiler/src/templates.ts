@@ -178,6 +178,13 @@ export interface PlaywrightConfigOptions {
   testIdAttribute: string;
 }
 
+/** Playwright device presets matching each browser engine. */
+const DEVICE_BY_BROWSER: Record<"chromium" | "firefox" | "webkit", string> = {
+  chromium: "Desktop Chrome",
+  firefox: "Desktop Firefox",
+  webkit: "Desktop Safari",
+};
+
 /** playwright.config.ts */
 export function playwrightConfigTemplate(options: PlaywrightConfigOptions): string {
   const lines: string[] = [
@@ -201,7 +208,7 @@ export function playwrightConfigTemplate(options: PlaywrightConfigOptions): stri
     '    video: "off",',
     `    testIdAttribute: ${JSON.stringify(options.testIdAttribute)},`,
     "  },",
-    `  projects: [{ name: ${JSON.stringify(options.browser)}, use: devices[${JSON.stringify(options.browser)}] }],`,
+    `  projects: [{ name: ${JSON.stringify(options.browser)}, use: { ...devices[${JSON.stringify(DEVICE_BY_BROWSER[options.browser])}] } }],`,
     "});",
     "",
   );
