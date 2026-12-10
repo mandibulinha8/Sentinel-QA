@@ -4,7 +4,7 @@ Plataforma de QA Automation asistida por IA con **ejecución determinista**: Pla
 automatización y una capa inteligente (descubrimiento, diseño, generación, diagnóstico, mantenimiento) que
 nunca interviene en la ejecución de los tests.
 
-> Estado: **Fase 5 — AI Test Designer** (requisitos → test cases estructurados con técnicas formales deterministas, extracción IA defensiva, procedencia y aprobación explícita).
+> Estado: **Fase 6 — AI Test Builder** (casos aprobados → Test IR → compilación → ejecución; clasificación de fallos bug funcional vs automatización; corrección acotada que nunca toca aserciones).
 > Ver `docs/ROADMAP.md` para el plan completo y `docs/ARCHITECTURE.md` para el diseño.
 
 ## Requisitos
@@ -32,6 +32,7 @@ pnpm acceptance:phase2        # IA simulada local + jobs vía API + reinicio + S
 pnpm acceptance:phase3        # exploración real (Chromium) → KB persistida → dedup/churn → UI con grafo
 pnpm acceptance:phase4        # grabación manual → IR → compilar/typecheck/ejecutar + registry con evidencia
 pnpm acceptance:phase5        # requisitos → test cases (técnicas formales + IA simulada) + redundancia + aprobación
+pnpm acceptance:phase6        # casos aprobados → IR → compilación → ejecución + bug intencionado → functional regression
 pnpm generate:demo            # compila la IR de aceptación a generated/demo-project/ (inspección)
 SENTINELQA_E2E=1 pnpm vitest run packages/browser packages/explorer packages/server packages/recorder apps/web   # e2e con Chromium real
 ```

@@ -238,13 +238,32 @@ Tareas:
 
 ## Fase 6 — AI Test Builder
 
-Tareas: ⬜ pipeline case→contexto→elementos→IR→validación→compilación→ejecución→análisis→corrección acotada→
-calidad; distinción bug funcional vs. error de automatización; restricción dura de no tocar aserciones; UI Test
-Builder (editor IR + preview de código generado).
+- ✅ `@sentinelqa/builder`: recuperación de conocimiento (Element Registry + KB + requisitos) →
+  interpretación del caso a pasos IR (IA defensiva con Zod + allowlist de elementos + valores trazables a
+  testData; fallback determinista de plantillas EP; nunca inventa elementos ni datos) → ensamblado de Test IR
+  (la procedencia y descripción de cada aserción salen SIEMPRE del caso, no del modelo; matriz de datos
+  multi-fila con identificadores safe).
+- ✅ Clasificación de fallos determinista (§13.9): `functional_regression` (aserción falló tras acciones
+  completadas — el sitio se comportó distinto a lo documentado) vs `locator_changed`/`timing`/`environment`/
+  `test_data`/`unknown`. Un bug funcional NUNCA se "repara".
+- ✅ Corrección acotada (§13.10): sólo fallos `timing`, sólo campos `timeoutMs` de pasos `waitFor`/`assert`,
+  tope `MAX_CORRECTION_ATTEMPTS=2` y cap 30s; `assertCorrectionsSafe` verifica el invariante (aserciones,
+  valores esperados, orden y datos inmutables) y cada cambio queda registrado con explicación.
+- ✅ Job `build` del server: casos aprobados → IR → persistencia como `draft` → compilación → npm install →
+  ejecución → clasificación → corrección acotada → evaluación de calidad básica. Endpoint de preview de
+  código generado (`GET …/tests/:id/code`, codegen puro sin escribir proyecto).
+- ✅ UI: página Builder (selección de casos aprobados + URL destino + ejecutar/no-ejecutar) y preview del
+  código Playwright en el detalle de test. 2 e2e nuevos.
 
-**Criterios de aceptación:** casos aprobados de reference-app se automatizan end-to-end; un bug intencionado en
-reference-app produce clasificación "functional regression" (no "locator changed"); corrección acotada no modifica
-expectativas (test que lo verifica).
+**Criterios de aceptación:**
+1. ✅ Casos aprobados de reference-app se automatizan end-to-end (`pnpm acceptance:phase6`: design →
+   aprobación → build job → IR → compilación → ejecución Playwright verde; los casos funcionales sin
+   mapeo determinista se reportan `unbuilt` con motivo, sin inventar nada).
+2. ✅ Un bug intencionado en reference-app (mensaje de error de login no renderizado) produce clasificación
+   `functional_regression` (no `locator_changed`) en los casos negativos.
+3. ✅ La corrección acotada no modifica expectativas: los pasos de aserción (target/check/expected/
+   provenance/description) son idénticos antes y después del build fallido; los tests unitarios del motor
+   de corrección verifican el invariante.
 
 ---
 

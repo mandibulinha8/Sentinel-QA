@@ -20,6 +20,7 @@
     "acceptance:phase3": "tsx scripts/acceptance-phase3.ts",
     "acceptance:phase4": "tsx scripts/acceptance-phase4.ts",
     "acceptance:phase5": "tsx scripts/acceptance-phase5.ts",
+    "acceptance:phase6": "tsx scripts/acceptance-phase6.ts",
     "generate:demo": "tsx scripts/generate-demo.ts"
   },
   "devDependencies": {
