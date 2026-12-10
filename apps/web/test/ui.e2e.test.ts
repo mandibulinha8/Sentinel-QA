@@ -13,9 +13,9 @@ import {
   migrate,
   openDatabase,
 } from "@sentinelqa/db";
-import { JobManager, type JobContext } from "@sentinelqa/runtime";
+import { JobManager } from "@sentinelqa/runtime";
 import { createKbRepository } from "@sentinelqa/kb";
-import { createApp, registerDesignHandler } from "@sentinelqa/server";
+import { createApp, registerBuildHandler, registerDesignHandler } from "@sentinelqa/server";
 import { chromium, type Browser, type Page } from "playwright";
 
 /**
@@ -57,14 +57,6 @@ describeMaybe("web UI (e2e)", () => {
     migrate(db);
     const jobs = createJobsRepository(db);
     manager = new JobManager({ jobs, checkpointPollMs: 10, stopTimeoutMs: 500 });
-    manager.registerHandler("build", async (ctx: JobContext) => {
-      for (let step = 1; step <= 3; step++) {
-        await ctx.checkpoint();
-        ctx.useActions();
-        ctx.report({ step, of: 3 });
-        await new Promise((res) => setTimeout(res, 60));
-      }
-    });
     // Design job handler so the Designer page can run real design jobs.
     registerDesignHandler(manager, { db });
     const aiCalls = createAiCallsRepository(db);
@@ -197,6 +189,23 @@ describeMaybe("web UI (e2e)", () => {
       accessibleName: "Sign in",
       candidates: [{ candidate: { strategy: "testid", value: "login.submit" }, meta: { rank: 0, source: "recorder" } }],
     });
+    // Elements needed by the builder interpretation (phase 6).
+    elements.create({
+      projectId: project.id,
+      logicalId: "login.email",
+      description: "Email",
+      role: "textbox",
+      accessibleName: "Email",
+      candidates: [{ candidate: { strategy: "testid", value: "login.email" }, meta: { rank: 0, source: "recorder" } }],
+    });
+    elements.create({
+      projectId: project.id,
+      logicalId: "login.errorMessage",
+      description: "Login error",
+      role: "alert",
+      accessibleName: null,
+      candidates: [{ candidate: { strategy: "testid", value: "login.errorMessage" }, meta: { rank: 0, source: "recorder" } }],
+    });
 
     // Seed requirements + a generated test case so the Designer pages have data (phase 5).
     const design = createDesignRepository(db);
@@ -241,6 +250,44 @@ describeMaybe("web UI (e2e)", () => {
         dependencies: [],
         approvalStatus: "pending",
         oracleMode: "requirement",
+      },
+    });
+    // An APPROVED, deterministically interpretable case for the Builder (phase 6).
+    design.upsertTestCase({
+      projectId: project.id,
+      id: "TC-UI-2",
+      title: "Email: Not an email",
+      testCase: {
+        id: "TC-UI-2",
+        title: "Email: Not an email",
+        objective: "Invalid emails are rejected.",
+        priority: "high",
+        risk: "high",
+        testType: "negative",
+        technique: "equivalence_partitioning",
+        requirementIds: ["LOGIN-REQ-2"],
+        preconditions: [],
+        testData: [{ "login.email": "banana" }],
+        steps: [{ order: 1, action: 'Enter banana in "Email" and submit the form.' }],
+        expectedResults: [
+          { description: "Rejected with a validation error.", provenance: { source: "documented", ref: "LOGIN-REQ-2" } },
+        ],
+        evidence: [],
+        confidence: 0.8,
+        dependencies: [],
+        approvalStatus: "approved",
+        oracleMode: "requirement",
+      },
+    });
+    design.setTestCaseStatus(project.id, "TC-UI-2", "approved");
+
+    // Build job handler so the Builder page can run real build jobs (execute=false).
+    registerBuildHandler(manager, {
+      db,
+      policy: {
+        enabledStrategies: ["testid", "role", "label", "id", "attribute", "css"],
+        ambiguityPolicy: "flag",
+        forbidFragile: true,
       },
     });
 
@@ -293,11 +340,16 @@ describeMaybe("web UI (e2e)", () => {
 
   it("shows live job progress driven by SSE", async () => {
     if (page === undefined) throw new Error("page missing");
-    // Submit a job through the API, then watch the UI reach `finished` live.
+    // Submit a real build job (IR-only) through the API, then watch the UI
+    // reach `finished` live via SSE.
     const submitted = await fetch(`${baseUrl}/api/jobs`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: "build", params: { target: "e2e" } }),
+      body: JSON.stringify({
+        kind: "build",
+        projectId,
+        params: { startUrl: "http://127.0.0.1:9999/", execute: false, caseIds: ["TC-UI-2"] },
+      }),
     });
     expect(submitted.status).toBe(201);
     const job = (await submitted.json()) as { id: string };
@@ -513,5 +565,57 @@ describeMaybe("web UI (e2e)", () => {
       .getByTestId("requirement-status-LOGIN-REQ-1")
       .filter({ hasText: "approved" })
       .waitFor({ timeout: 10_000 });
+  });
+
+  it("launches a build job from the Builder page against approved cases", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/build`);
+    await page.getByTestId("build-form").waitFor({ timeout: 10_000 });
+
+    // The approved case list is populated from the real API.
+    await page.getByTestId("build-case-row").filter({ hasText: "TC-UI-2" }).waitFor({ timeout: 10_000 });
+    await page.getByTestId("build-start-url-input").fill("http://127.0.0.1:9999/");
+    // Build only the selected case (execute=false keeps the e2e fast).
+    await page.getByTestId("build-case-checkbox-TC-UI-2").check();
+    await page.getByTestId("build-execute-checkbox").uncheck();
+    await page.getByTestId("build-submit").click();
+    await page.getByTestId("build-launched").waitFor({ timeout: 10_000 });
+
+    const launched = await page.getByTestId("build-launched").innerText();
+    const jobId = launched.match(/job\s+(\S+)\s+launched/)?.[1];
+    expect(jobId).toBeDefined();
+    await page.waitForFunction(
+      async (id: string) => {
+        const res = await fetch(`/api/jobs/${id}`);
+        const record = (await res.json()) as { status: string };
+        return record.status === "finished" || record.status === "failed";
+      },
+      jobId,
+      { timeout: 20_000 },
+    );
+    const final = (await (await page.request.get(`${baseUrl}/api/jobs/${jobId}`)).json()) as { status: string };
+    expect(final.status).toBe("finished");
+
+    // The built test was persisted as a draft test.
+    const testsRes = await page.request.get(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}/tests`);
+    const testsBody = (await testsRes.json()) as { items: Array<{ id: string; status: string }> };
+    const built = testsBody.items.find((item) => item.id.includes("TC-UI-2") || item.id.includes("TC-UI2"));
+    expect(built).toBeDefined();
+    expect(built!.status).toBe("draft");
+  });
+
+  it("previews the generated Playwright source from the test detail", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/tests`);
+    const row = page.getByTestId("test-row").filter({ hasText: "REC-UI-1" });
+    await row.waitFor({ timeout: 10_000 });
+    await row.locator("a").click();
+    await page.getByTestId("test-steps").waitFor({ timeout: 10_000 });
+
+    await page.getByTestId("show-code-button").click();
+    await page.getByTestId("code-preview").waitFor({ timeout: 10_000 });
+    const source = await page.getByTestId("code-preview").innerText();
+    expect(source).toContain("@playwright/test");
+    expect(source).toContain("ctx.page.goto");
   });
 });

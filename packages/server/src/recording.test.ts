@@ -180,6 +180,31 @@ describe("test review routes", () => {
     expect(elements.statusCode).toBe(200);
     expect((elements.json() as { items: unknown[] }).items).toHaveLength(0);
   });
+
+  it("previews the generated Playwright source for a test (phase 6)", async () => {
+    const h = setup();
+    h.tests.createTest({ projectId: h.projectId, id: "REC-001", suite: "recorded", name: "Recorded login", ir: MINIMAL_IR });
+    const response = await h.app.inject({ method: "GET", url: `/api/projects/${h.projectId}/tests/REC-001/code` });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { source: string; elementRefs: string[] };
+    expect(body.source).toContain("@playwright/test");
+    expect(body.source).toContain("Recorded login");
+    expect(body.source).toContain("ctx.page.goto");
+  });
+
+  it("refuses to preview code when an element cannot be resolved (phase 6)", async () => {
+    const h = setup();
+    h.tests.createTest({
+      projectId: h.projectId,
+      id: "REC-002",
+      suite: "recorded",
+      name: "b",
+      ir: { ...MINIMAL_IR, id: "REC-002", steps: [{ kind: "click", element: "ghost.button" }] },
+    });
+    const response = await h.app.inject({ method: "GET", url: `/api/projects/${h.projectId}/tests/REC-002/code` });
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { error: { message: string } }).error.message).toContain("unresolved elements");
+  });
 });
 
 // ---------------------------------------------------------------------------

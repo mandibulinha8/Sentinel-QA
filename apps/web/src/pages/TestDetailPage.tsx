@@ -50,11 +50,19 @@ export function TestDetailPage() {
   const queryClient = useQueryClient();
   const [assertion, setAssertion] = useState<AssertionInput>({ target: { url: true }, check: "contains", expected: "" });
   const [targetKind, setTargetKind] = useState<"element" | "url" | "title">("url");
+  const [codeVisible, setCodeVisible] = useState(false);
 
   const test = useQuery({
     queryKey: ["test", projectId, testId],
     queryFn: () => api.tests.get(projectId, testId),
     enabled: projectId !== "" && testId !== "",
+  });
+
+  // Phase 6: on-demand preview of the generated Playwright source.
+  const code = useQuery({
+    queryKey: ["test-code", projectId, testId],
+    queryFn: () => api.tests.code(projectId, testId),
+    enabled: codeVisible && projectId !== "" && testId !== "",
   });
 
   const invalidate = (): void => {
@@ -170,6 +178,27 @@ export function TestDetailPage() {
               Assertions with <span className="badge badge-observed">observed</span> provenance come from the
               recording itself — they are not approved expectations until a QA approves them.
             </p>
+          </div>
+
+          <div className="card">
+            <h2>Generated code</h2>
+            {!codeVisible && (
+              <button type="button" data-testid="show-code-button" onClick={() => setCodeVisible(true)}>
+                Preview Playwright source
+              </button>
+            )}
+            {codeVisible && code.isPending && <LoadingState />}
+            {codeVisible && code.isError && <ErrorState error={code.error} />}
+            {codeVisible && code.isSuccess && (
+              <>
+                <pre className="code-preview" data-testid="code-preview">
+                  {code.data.source}
+                </pre>
+                <p className="muted" data-testid="code-element-refs">
+                  Elements referenced: {code.data.elementRefs.join(", ") || "—"}
+                </p>
+              </>
+            )}
           </div>
 
           <div className="card" style={{ maxWidth: 720 }}>

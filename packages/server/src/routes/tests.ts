@@ -1,5 +1,7 @@
 import { NotFoundError, ValidationError } from "@sentinelqa/core";
-import { assertStepSchema, testIrSchema, type AssertStep, type TestIr } from "@sentinelqa/ir";
+import { buildSpecFile, collectFlowRefs, locatorExpression, type ResolvedElementInfo } from "@sentinelqa/compiler";
+import { logicalIdToIdentifier, resolveLocator } from "@sentinelqa/elements";
+import { assertStepSchema, collectElementReferences, parseFlow, testIrSchema, type AssertStep, type Flow, type TestIr } from "@sentinelqa/ir";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ServiceUnavailableError } from "../errors.js";
@@ -156,6 +158,69 @@ export function registerTestsRoutes(app: FastifyInstance, deps: ServerDeps): voi
     const updated = tests.updateTest(projectId, testId, { ir: nextIr });
     if (updated === undefined) throw new NotFoundError(`Test ${testId} not found`);
     return updated;
+  });
+
+  /**
+   * Generated Playwright source preview (instructions §16: Test Builder shows
+   * the IR + a preview of the compiled code). Pure codegen over the persisted
+   * IR + registry elements — no project is written to disk.
+   */
+  app.get("/api/projects/:projectId/tests/:testId/code", async (request) => {
+    const { projectId, testId } = request.params as { projectId: string; testId: string };
+    requireProject(projectId);
+    const tests = requireTests();
+    const elements = requireElements();
+    const record = requireTest(projectId, testId);
+    const ir = record.ir as TestIr;
+    const policy = deps.config.locatorPolicy;
+    const testIdAttribute = "data-testid";
+
+    // Flows referenced by the test (transitive, dependencies first).
+    const flowsById = new Map<string, Flow>();
+    for (const flowRecord of tests.listFlows(projectId)) {
+      flowsById.set(flowRecord.id, parseFlow(flowRecord.ir));
+    }
+    const flowOrder = collectFlowRefs(ir.steps, flowsById);
+    if (flowOrder.cycles.length > 0) {
+      throw new ValidationError(`Cannot preview code: cyclic flow references (${flowOrder.cycles.join(", ")})`);
+    }
+
+    // Resolve every referenced element (direct + through flows).
+    const refs = new Set(collectElementReferences(ir.steps));
+    for (const flowId of flowOrder.ordered) {
+      const flow = flowsById.get(flowId);
+      if (flow !== undefined) collectElementReferences(flow.steps).forEach((ref) => refs.add(ref));
+    }
+    const resolved = new Map<string, ResolvedElementInfo>();
+    const unresolved: string[] = [];
+    for (const ref of refs) {
+      const element = elements.getByLogicalId(projectId, ref);
+      if (element === undefined) {
+        unresolved.push(ref);
+        continue;
+      }
+      const resolution = resolveLocator(element.candidates, policy);
+      if (resolution.status !== "resolved" || resolution.candidate === undefined) {
+        unresolved.push(ref);
+        continue;
+      }
+      resolved.set(ref, {
+        logicalId: ref,
+        identifier: logicalIdToIdentifier(ref),
+        description: element.description,
+        strategy: resolution.candidate.candidate.strategy,
+        expression: locatorExpression(resolution.candidate.candidate, testIdAttribute),
+      });
+    }
+    if (unresolved.length > 0) {
+      throw new ValidationError(`Cannot preview code — unresolved elements: ${[...new Set(unresolved)].join(", ")}`);
+    }
+
+    const spec = buildSpecFile(ir, flowsById, resolved, {
+      fixturesRegistered: false,
+      extensionModules: new Set<string>(),
+    });
+    return { testId, source: spec.source, elementRefs: spec.elementRefs };
   });
 
   /** Reusable flows detected from recordings. */

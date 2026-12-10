@@ -354,6 +354,9 @@ export const api = {
         method: "POST",
         body: JSON.stringify(assertion),
       }),
+    /** Generated Playwright source preview (phase 6 Test Builder). */
+    code: (projectId: string, testId: string): Promise<{ testId: string; source: string; elementRefs: string[] }> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/tests/${encodeURIComponent(testId)}/code`),
     flows: (projectId: string): Promise<{ items: FlowRecord[] }> =>
       http(`/api/projects/${encodeURIComponent(projectId)}/flows`),
     elements: (projectId: string): Promise<{ items: ElementSummary[] }> =>
