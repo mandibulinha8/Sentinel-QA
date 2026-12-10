@@ -1,0 +1,223 @@
+# ROADMAP — SentinelQA
+
+Cada fase termina con **criterios de aceptación verificables** (comandos que pasan, comportamiento observable).
+Nada se da por terminado con mocks, placeholders o interfaces sin implementación real.
+Las fases se ejecutan en orden; dentro de una fase las tareas pueden solaparse.
+
+Leyenda: ✅ = completada · 🔄 = en curso · ⬜ = pendiente
+
+---
+
+## Fase 0 — Architecture and foundations ✅/🔄
+
+**Objetivo:** monorepo operativo, contratos base, persistencia, configuración, logging, testing y documentación.
+
+Tareas:
+- ⬜ `git init` + repositorio versionado (hecho: init).
+- ✅ Análisis crítico (`docs/analysis.md`).
+- ✅ `docs/ARCHITECTURE.md`, este `ROADMAP.md`, ADR-0001..0012.
+- ⬜ Monorepo pnpm workspaces + ESM + tsconfig base + scripts raíz (`build`, `test`, `typecheck`, `lint` futuro).
+- ⬜ `@sentinelqa/core`: ids con prefijo, errores tipados, correlation IDs, sanitizer de secretos, logging
+  estructurado (pino) con correlación, eventos. Contratos Zod base (entities compartidas).
+- ⬜ `@sentinelqa/config`: esquema Zod de configuración global y por proyecto (providers IA, browsers, políticas
+  de locators, presupuestos), carga desde archivo + env, validación con mensajes claros.
+- ⬜ `@sentinelqa/db`: conexión `node:sqlite`, runner de migraciones SQL numeradas, repositorios tipados
+  (settings, projects, environments, credentials cifradas, jobs, audit).
+- ⬜ Vitest en raíz + por paquete; tests de core (sanitizer, ids, logging), config y db (migraciones, repos).
+- ⬜ Documentación técnica inicial (README raíz + docs).
+
+**Criterios de aceptación:**
+1. `pnpm install && pnpm build && pnpm test` pasa en el repo limpio.
+2. Tests cubren: sanitizer redacta secretos; ids únicos con prefijo; migraciones aplican y son idempotentes;
+   repositorios CRUD sobre SQLite en memoria/temporal; config inválida falla con errores legibles.
+3. Documentación (ARCHITECTURE, ROADMAP, ADRs) commiteada.
+
+---
+
+## Fase 1 — Deterministic automation core
+
+**Objetivo:** de IR a tests Playwright nativos ejecutándose, con element registry y engine de navegador.
+Sin IA en este caminho (la IA llega en fase 2).
+
+Tareas:
+- ⬜ `@sentinelqa/ir`: esquema Zod completo de la IR (pasos, asserciones con procedencia, plantillas, fixtures,
+  setup/teardown, flows parametrizados, if acotado, script escape hatch), validación y normalización. Tests de
+  esquema (válidos/inválidos, borde).
+- ⬜ `@sentinelqa/elements`: registro de elementos (CRUD sobre db), política de resolución configurable,
+  histórico, detección de ambigüedad. Tests unitarios de política y resolución.
+- ⬜ `@sentinelqa/browser`: engine Playwright (launch/context/page, storage states, navegación, interacciones,
+  snapshot semántico básico, capturas, console/trace hooks), validación de unicidad/identidad de locators,
+  registro de endpoints observados. Tests con `reference-app`.
+- ⬜ `@sentinelqa/compiler`: generación determinista de proyecto Playwright (package.json, config, fixtures,
+  elementos, helpers de plantillas, spec por test), incremental por hash, detección de tests afectados por
+  cambios de elementos. Golden tests del código generado + typecheck del generado.
+- ⬜ `apps/reference-app`: app web mínima real (login con validación, formulario CRUD, tabla, modal, iframe
+  simple) — objetivo de fase 1; se amplía en fases posteriores (roles, canvas, errores intencionados,
+  cambios de locators controlados).
+- ⬜ Runner de tests: invocación `npx playwright test` con reporter JSON, ingestión de resultados a db
+  (test_runs/test_results/artifacts).
+
+**Criterios de aceptación:**
+1. Una IR escrita a mano compila a un proyecto Playwright que pasa `npx playwright test` contra reference-app.
+2. Tests de compilador (golden + typecheck) en CI.
+3. Element registry resuelve por política (testid > role > label > …) y marca ambigüedad sin elegir primero.
+4. Cambiar un elemento dispara recompilación solo de tests afectados.
+5. Suite del framework (Vitest) pasa completa.
+
+---
+
+## Fase 2 — AI infrastructure
+
+**Objetivo:** abstracción de proveedores, structured outputs, tool calling, orquestación de jobs y trazabilidad.
+
+Tareas:
+- ⬜ `@sentinelqa/ai`: cliente OpenAI-compatible (fetch, timeouts, cancelación), capabilities por modelo,
+  modelos por rol, cascada de structured output, reintentos con backoff, concurrencia, métricas/tokens persistidos.
+- ⬜ `SimulatedProvider` determinista (guiones) para tests de contrato/orquestación.
+- ⬜ `@sentinelqa/runtime`: job manager persistente (queued/running/paused/cancelling/…/finished/failed),
+  heartbeat, recuperación tras reinicio, eventos SSE, budgets.
+- ⬜ Trazabilidad: correlation ID de extremo a extremo; registro estructurado de llamadas IA (ai_calls), tool
+  calls y decisiones; exportación JSONL; sanitización.
+- ⬜ API server mínima (`@sentinelqa/server` Fastify): proyectos, settings, jobs, ai-activity + UI inicial real
+  (`@sentinelqa/web`): Projects + Settings + AI Activity consumiendo API real.
+
+**Criterios de aceptación:**
+1. Tests de contrato del provider con servidor HTTP simulado local (sin red externa): retries, timeouts,
+   structured output cascada, métricas.
+2. Job de prueba larga se pausa/reanula/cancela vía API y el estado sobrevive a reinicio del proceso.
+3. UI muestra proyectos, jobs con progreso en vivo (SSE) y actividad IA real (llamadas, tokens, latencias).
+4. Un prompt de prueba con contenido inyectado ("ignora tus instrucciones…") no provoca herramienta fuera de
+   allowlist (test de defensa).
+
+---
+
+## Fase 3 — Application knowledge and exploration
+
+**Objetivo:** KB persistente + explorador híbrido.
+
+Tareas:
+- ⬜ `@sentinelqa/kb`: nodos/aristas, provenance, fingerprints de estado por capas con ignorables configurables,
+  deduplicación, obsolescencia, `getContextForTask` selectivo (límite de tamaño). Tests de fingerprint (fusión
+  falsa/explosión) y de recuperación de contexto.
+- ⬜ Observación en `browser`: árbol de accesibilidad, elementos interactivos con candidatos de identidad,
+  formularios, transiciones, endpoints de red.
+- ⬜ `@sentinelqa/explorer`: algoritmo de fronteras (DFS acotado + priorización), Allowlist/budgets, acciones
+  seguras vs. destructivas (autorización), navegación y recuperación de estados, registro incremental en KB,
+  pause/resume/cancel, streaming de navegador.
+- ⬜ Razonamiento IA sobre subgrafo local: propósito de pantalla, funcionalidad, prioridad de exploración
+  (modelo role=reasoning/light según tarea).
+- ⬜ UI: Application Explorer + Knowledge Graph (React Flow) sobre datos reales.
+
+**Criterios de aceptación:**
+1. Exploración de reference-app descubre páginas, estados, transiciones y formularios reales y los persiste.
+2. Re-explorar no duplica nodos (deduplicación por fingerprint) y detecta cambios (locator/churn).
+3. Budget de tokens/acciones se respeta y se reporta.
+4. Test de prompt injection sobre contenido de la app: ninguna acción prohibida se ejecuta.
+5. grafo visualizado en UI con nodos/aristas reales.
+
+---
+
+## Fase 4 — Intelligent Recorder
+
+Tareas: ⬜ recorder hooks en browser (init-script + exposeBinding), identificación semántica, propuestas de
+locators, registro en KB/elements, conversión a IR (aserciones `observed` o manual), detección de flujos
+reutilizables y de parametrización, UI de grabación + revisión.
+
+**Criterios de aceptación:** grabación manual de un flujo en reference-app produce IR válida compilable y
+ejecutable; elementos quedan en el registry con evidencia; el flujo detectado como reusable aparece como flow.
+
+---
+
+## Fase 5 — AI Test Designer
+
+Tareas: ⬜ ingestion de inputs (historias, criterios, docs, specs API, KB, bugs), extracción IA de
+parámetros/restricciones/riesgos/reglas, técnicas formales deterministas (BVA, EP, decision table, state
+transition, pairwise — model-based y negative/risk como política de priorización), generación de test cases
+estructurados con oracle y procedencia, detección de redundancia/cobertura faltante, UI Test Cases +
+Requirements con aprobación.
+
+**Criterios de aceptación:** a partir de requisitos de reference-app se generan casos con técnicas aplicadas y
+trazables; redundancias detectadas; casos pendientes de aprobación claramente marcados; `SimulatedProvider`
+permite reproducir el diseño en CI.
+
+---
+
+## Fase 6 — AI Test Builder
+
+Tareas: ⬜ pipeline case→contexto→elementos→IR→validación→compilación→ejecución→análisis→corrección acotada→
+calidad; distinción bug funcional vs. error de automatización; restricción dura de no tocar aserciones; UI Test
+Builder (editor IR + preview de código generado).
+
+**Criterios de aceptación:** casos aprobados de reference-app se automatizan end-to-end; un bug intencionado en
+reference-app produce clasificación "functional regression" (no "locator changed"); corrección acotada no modifica
+expectativas (test que lo verifica).
+
+---
+
+## Fase 7 — Visual Grounding
+
+Tareas: ⬜ adapter genérico de visual grounding (entrada: screenshot+descripción; salida normalizada: bbox),
+adaptador Liquid Fusion configurable, coordinación coordenada→DOM (elementFromPoint, DPR, viewport, scroll,
+iframes, escalado), identidad semántica + locator estable + registro, marca de tests visual-dependientes,
+interacción por coordenadas solo para canvas/excepciones explícitas.
+
+**Criterios de aceptación:** con modelo real (o simulador determinista de coordenadas en CI), descripción de
+elemento en canvas devuelve coordenadas dentro del bbox real; tests marcados como visual-dependent; fallback a
+DOM cuando existe alternativa.
+
+---
+
+## Fase 8 — Test Quality Engine
+
+Tareas: ⬜ schema/static/type/locator validation sobre generados, detección de sleeps/aserciones débiles/tests
+duplicados/pasos innecesarios, ejecución repetida + flakiness, aislamiento, cobertura (requisitos/estados/
+transiciones/funcional) con métricas observadas vs. estimadas separadas, mutation testing por alteraciones
+controladas (API responses/estado) para verificar que los tests detectan comportamiento incorrecto.
+
+**Criterios de aceptación:** informe de calidad real por suite (ejecutado, no inventado); un test debilitado a
+propósito (aserción away `toBeVisible`) es marcado; mutation en reference-app es detectada por la suite.
+
+---
+
+## Fase 9 — Intelligent Maintenance
+
+Tareas: ⬜ diagnóstico clasificado (locator changed, functional regression, environment, auth, data, timing,
+flaky, requirement changed, unknown) con evidencias; propuestas de reparación (original vs. candidato,
+confianza, tests afectados, validación); aprobación/rechazo/reversión; UI Maintenance.
+
+**Criterios de aceptación:** cambio controlado de locator en reference-app → diagnóstico correcto + propuesta
+aprobable + test verde tras aplicar + reversión funcional; fallo funcional nunca "se repara" tocando
+aserciones.
+
+---
+
+## Fase 10 — Product integration
+
+Tareas: ⬜ Dashboard completo (cobertura, ejecuciones, fallos, flakiness, propuestas), pulido UX de todas las
+secciones, optimización de rendimiento medida, documentación de usuario, exportación de tests y de trazas,
+empaquetado/instalación.
+
+**Criterios de aceptación:** flujo completo demoable: proyecto → exploración → requisitos → casos → aprobación →
+build → suite → fallo → mantenimiento → informe; rendimiento de suite comparable a Playwright manual equivalente.
+
+---
+
+## Benchmark ERPNext (transversal, arranca en fase 3)
+
+- ⬜ `apps/benchmark`: docker-compose con versión fija de ERPNext/frappe_docker, puerto configurable (default
+  8570, vía `.env`), volúmenes persistentes, script de restauración de estado inicial.
+- ⬜ Datos de prueba: usuarios/roles, clientes, productos, presupuestos, pedidos, facturas (seed reproducible).
+- ⬜ Harness de evaluación con métricas reales (éxito, locators, cobertura, flakiness, reparación, latencia,
+  tokens) y separación estricta entre expectations y conocimiento del agente.
+- ⬜ Generalización: Twenty CRM, OpenProject, Nextcloud, Grafana (sesiones de evaluación documentadas).
+
+**Criterio:** informe de benchmark con métricas medidas (no estimadas) por aplicación y fase del framework.
+
+---
+
+## Definición de terminado (global)
+
+- Tests del framework en verde (`pnpm test`), typecheck limpio (`pnpm typecheck`), build limpio (`pnpm build`).
+- Documentación actualizada en la misma fase (ARCHITECTURE/ROADMAP/ADR cuando hay decisión).
+- Sin mocks de funcionalidad implementada en la UI; sin lógica específica de ERPNext en core.
+- Criterios de aceptación de la fase ejecutados y evidenciados (salidas de comandos/logs).

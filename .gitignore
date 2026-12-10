@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Data & artifacts (never commit databases, traces, screenshots, recordings)
+data/
+*.sqlite
+*.sqlite3
+*.db
+artifacts/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+secrets/
+
+# Logs
+logs/
+*.log
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated test projects (compiled output lives outside the repo by default)
+generated/
+
+# Coverage
+coverage/
