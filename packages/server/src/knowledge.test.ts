@@ -76,6 +76,26 @@ describe("knowledge graph routes", () => {
     expect(body.edges[0]?.kind).toBe("contains");
   });
 
+  it("scopes the graph and the summary to the requested project (no cross-project leakage)", async () => {
+    const h = setup();
+    const other = h.projects.create({ name: "Other App", description: "" });
+    h.kb.upsertNode({ kind: "page", projectId: h.projectId, name: "My page", fingerprint: "p-mine", provenance: "observed" });
+    h.kb.upsertNode({ kind: "page", projectId: h.projectId, name: "My state", fingerprint: "s-mine", provenance: "observed" });
+    h.kb.upsertNode({ kind: "page", projectId: other.id, name: "Their page", fingerprint: "p-theirs", provenance: "observed" });
+
+    const graph = await h.app.inject({ method: "GET", url: `/api/projects/${h.projectId}/kb?limit=5000` });
+    const graphBody = graph.json() as { items: Array<{ name: string }> };
+    expect(graphBody.items).toHaveLength(2);
+    expect(graphBody.items.every((node) => node.name !== "Their page")).toBe(true);
+
+    const summary = await h.app.inject({ method: "GET", url: `/api/projects/${h.projectId}/kb/summary` });
+    const summaryBody = summary.json() as { totalNodes: number };
+    expect(summaryBody.totalNodes).toBe(2);
+
+    const otherSummary = await h.app.inject({ method: "GET", url: `/api/projects/${other.id}/kb/summary` });
+    expect((otherSummary.json() as { totalNodes: number }).totalNodes).toBe(1);
+  });
+
   it("filters nodes by kind and respects includeStale", async () => {
     const h = setup();
     h.kb.upsertNode({ kind: "page", projectId: h.projectId, name: "Home", fingerprint: "p1", provenance: "observed" });

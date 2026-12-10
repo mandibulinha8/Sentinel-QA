@@ -135,4 +135,26 @@ describe("buildContext", () => {
     expect(context.estimatedTokens).toBe(0);
     expect(context.truncated).toBe(false);
   });
+
+  it("scopes retrieval to one project when projectId is given", () => {
+    const otherProjectId = createProjectsRepository(db).create({ name: "Other", description: "" }).id;
+    const myPage = repo.upsertNode({ kind: "page", projectId, name: "My page", fingerprint: "p-mine", provenance: "observed" }).node;
+    const myState = repo.upsertNode({ kind: "state", projectId, name: "My state", fingerprint: "s-mine", provenance: "observed" }).node;
+    repo.connectEdge({ projectId, fromId: myPage.id, toId: myState.id, kind: "transitions_to", provenance: "observed" });
+    const theirPage = repo
+      .upsertNode({ kind: "page", projectId: otherProjectId, name: "Their page", fingerprint: "p-theirs", provenance: "observed" })
+      .node;
+
+    const scoped = buildContext(repo, "explore", { projectId, maxDepth: 2 });
+    const ids = new Set(scoped.nodes.map((n) => n.id));
+    expect(ids.has(myPage.id)).toBe(true);
+    expect(ids.has(myState.id)).toBe(true);
+    expect(ids.has(theirPage.id)).toBe(false);
+
+    // Without the scope, both projects' pages seed the context (unscoped).
+    const unscoped = buildContext(repo, "explore", { maxDepth: 0 });
+    const allIds = new Set(unscoped.nodes.map((n) => n.id));
+    expect(allIds.has(myPage.id)).toBe(true);
+    expect(allIds.has(theirPage.id)).toBe(true);
+  });
 });

@@ -46,18 +46,29 @@ export function buildContext(repo: KbRepository, task: KbTask, options: BuildCon
   const kinds = options.kinds ?? TASK_KINDS[task];
   const kindSet = new Set<KbNodeKind>(kinds);
 
-  // Seeds: explicit ids, else page nodes, else root nodes (no parent).
+  // Seeds: explicit ids, else page nodes, else root nodes (no parent) —
+  // always scoped to one project when projectId is given.
   let seeds: KbNode[] = [];
   if (options.seedNodeIds !== undefined && options.seedNodeIds.length > 0) {
     for (const id of options.seedNodeIds) {
       const node = repo.getNode(id);
       if (node !== undefined) seeds.push(node);
     }
+    if (options.projectId !== undefined) {
+      seeds = seeds.filter((node) => node.projectId === options.projectId);
+    }
   } else {
-    seeds = repo.listNodes({ kind: "page", limit: maxNodes });
+    seeds = repo.listNodes({
+      ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
+      kind: "page",
+      limit: maxNodes,
+    });
     if (seeds.length === 0) {
       seeds = repo
-        .listNodes({ limit: maxNodes })
+        .listNodes({
+          ...(options.projectId !== undefined ? { projectId: options.projectId } : {}),
+          limit: maxNodes,
+        })
         .filter((node) => node.parentId === null);
     }
   }

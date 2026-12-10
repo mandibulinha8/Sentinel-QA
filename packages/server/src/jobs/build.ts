@@ -104,8 +104,8 @@ export function registerBuildHandler(manager: JobManager, deps: BuildJobDeps): v
         description: element.description,
       })),
       pages: kb
-        .listNodes({ kind: "page", includeStale: true })
-        .filter((node) => node.projectId === projectId && node.urlPattern !== null)
+        .listNodes({ projectId, kind: "page", includeStale: true })
+        .filter((node) => node.urlPattern !== null)
         .map((node) => ({ urlPattern: node.urlPattern!, name: node.name ?? node.urlPattern! })),
       requirements: design.listRequirements(projectId).map((requirement) => ({
         id: requirement.id,

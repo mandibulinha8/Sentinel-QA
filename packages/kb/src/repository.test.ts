@@ -111,6 +111,25 @@ describe("kb repository — nodes", () => {
     expect(repo.findByFingerprint(projectId, "page", "fp_x")?.id).toBe(created.id);
     expect(repo.findByFingerprint(otherProjectId, "page", "fp_x")).toBeUndefined();
   });
+
+  it("scopes listNodes/countNodes by project (graphs are per-project)", () => {
+    repo.upsertNode({ kind: "page", projectId, name: "Mine", fingerprint: "p1", provenance: "observed" });
+    repo.upsertNode({ kind: "page", projectId, name: "Mine too", fingerprint: "p2", provenance: "observed" });
+    repo.upsertNode({ kind: "page", projectId: otherProjectId, name: "Theirs", fingerprint: "p3", provenance: "observed" });
+
+    const mine = repo.listNodes({ projectId, kind: "page" });
+    expect(mine).toHaveLength(2);
+    expect(mine.every((node) => node.projectId === projectId)).toBe(true);
+    expect(repo.countNodes({ projectId, kind: "page" })).toBe(2);
+
+    const theirs = repo.listNodes({ projectId: otherProjectId, kind: "page" });
+    expect(theirs).toHaveLength(1);
+    expect(theirs[0]?.name).toBe("Theirs");
+    expect(repo.countNodes({ projectId: otherProjectId })).toBe(1);
+
+    // Without a projectId the listing stays unscoped (backward compatible).
+    expect(repo.listNodes({ kind: "page" })).toHaveLength(3);
+  });
 });
 
 describe("kb repository — edges", () => {

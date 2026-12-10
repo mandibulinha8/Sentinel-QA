@@ -31,6 +31,7 @@ export function registerKnowledgeRoutes(app: FastifyInstance, deps: ServerDeps):
     const kind = typeof raw["kind"] === "string" ? raw["kind"] : undefined;
     const limit = typeof raw["limit"] === "string" ? Number.parseInt(raw["limit"], 10) : undefined;
     const nodes = kb.listNodes({
+      projectId,
       ...(kind !== undefined ? { kind: kind as never } : {}),
       ...(limit !== undefined ? { limit } : {}),
       includeStale: raw["includeStale"] === "true",
@@ -59,7 +60,7 @@ export function registerKnowledgeRoutes(app: FastifyInstance, deps: ServerDeps):
     const kb = requireKb();
     const { projectId } = request.params as { projectId: string };
     requireProject(projectId);
-    const nodes = kb.listNodes({ limit: 5000, includeStale: true });
+    const nodes = kb.listNodes({ projectId, limit: 5000, includeStale: true });
     const byKind = new Map<string, number>();
     for (const node of nodes) {
       byKind.set(node.kind, (byKind.get(node.kind) ?? 0) + 1);

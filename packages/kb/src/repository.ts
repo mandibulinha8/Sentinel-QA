@@ -213,6 +213,10 @@ export function createKbRepository(db: DatabaseSync): KbRepository {
     listNodes(filter = {}) {
       const where: string[] = [];
       const values: SQLInputValue[] = [];
+      if (filter.projectId !== undefined) {
+        where.push("project_id = ?");
+        values.push(filter.projectId);
+      }
       if (filter.kind !== undefined) {
         checkKind(filter.kind);
         where.push("kind = ?");
@@ -236,6 +240,10 @@ export function createKbRepository(db: DatabaseSync): KbRepository {
     countNodes(filter = {}) {
       const where: string[] = [];
       const values: SQLInputValue[] = [];
+      if (filter.projectId !== undefined) {
+        where.push("project_id = ?");
+        values.push(filter.projectId);
+      }
       if (filter.kind !== undefined) {
         checkKind(filter.kind);
         where.push("kind = ?");

@@ -99,6 +99,8 @@ export interface ConnectEdgeResult {
 }
 
 export interface ListNodesFilter {
+  /** Scope to one project's nodes (knowledge graphs are per-project). */
+  projectId?: string;
   kind?: KbNodeKind;
   parentId?: string;
   includeStale?: boolean;
@@ -128,6 +130,8 @@ export const kbTaskSchema = z.enum(["explore", "design", "build", "maintain", "q
 export type KbTask = z.infer<typeof kbTaskSchema>;
 
 export interface ContextScope {
+  /** Scope retrieval to one project's subgraph (knowledge is per-project). */
+  projectId?: string;
   /** Maximum nodes returned (default 40). */
   maxNodes?: number;
   /** Maximum BFS depth from the seeds (default 2). */
