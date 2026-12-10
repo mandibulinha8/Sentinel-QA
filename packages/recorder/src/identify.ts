@@ -33,11 +33,31 @@ export function slugify(text: string): string {
   return /^[0-9]/.test(slug) ? `el_${slug}` : slug;
 }
 
+/**
+ * Sanitizes an arbitrary identifier (e.g. a data-testid with hyphens like
+ * "customer-form.name") into a valid logical id: each dot-separated segment
+ * keeps its characters but illegal ones become underscores, and digit-leading
+ * segments get an `el_` prefix. Case is preserved. Returns null when the
+ * input is empty.
+ */
+export function sanitizeLogicalId(raw: string): string | null {
+  if (raw === "") return null;
+  const segments = raw.split(".").map((segment) => {
+    const cleaned = segment.replace(/[^A-Za-z0-9_]/g, "_");
+    if (cleaned === "") return "element";
+    return /^[0-9]/.test(cleaned) ? `el_${cleaned}` : cleaned;
+  });
+  const logicalId = segments.join(".");
+  return isValidLogicalId(logicalId) ? logicalId : null;
+}
+
 /** Derive a proposed logical id from the element's semantic identity. */
 export function deriveLogicalId(element: RecordedElement, namespace?: string): string {
-  // A well-formed data-testid is already a namespaced, stable logical id.
-  if (element.testId !== null && element.testId !== "" && isValidLogicalId(element.testId)) {
-    return element.testId;
+  // A data-testid is already a namespaced, stable logical id: pass it through
+  // when valid, sanitize it otherwise (hyphens and other illegal characters).
+  if (element.testId !== null && element.testId !== "") {
+    const sanitized = sanitizeLogicalId(element.testId);
+    if (sanitized !== null) return sanitized;
   }
   let segment: string;
   if (element.name !== null && element.name !== "" && isValidLogicalId(element.name)) {

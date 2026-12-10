@@ -151,14 +151,47 @@ Tareas:
 
 ---
 
-## Fase 4 — Intelligent Recorder
+## Fase 4 — Intelligent Recorder ✅
 
-Tareas: ⬜ recorder hooks en browser (init-script + exposeBinding), identificación semántica, propuestas de
-locators, registro en KB/elements, conversión a IR (aserciones `observed` o manual), detección de flujos
-reutilizables y de parametrización, UI de grabación + revisión.
+**Objetivo:** grabación de interacciones humanas con identificación semántica y conversión determinista a Test IR.
 
-**Criterios de aceptación:** grabación manual de un flujo en reference-app produce IR válida compilable y
-ejecutable; elementos quedan en el registry con evidencia; el flujo detectado como reusable aparece como flow.
+Tareas:
+- ✅ Hooks de grabación en `browser`: init-script autocontenido (`addInitScript` + inyección al documento
+  actual) + `exposeBinding` (`__sentinelqaRecordEvent`), serialización segura bajo tsx/esbuild (shim
+  `__name` en string plano). Captura click/input/change/submit con identidad semántica (testid, role,
+  nombre accesible, label, atributos, valores). Filtrado de ruido en página (solo interactivos). 3 e2e.
+- ✅ `@sentinelqa/recorder`: identificación semántica (`stableKey`, `deriveLogicalId` con sanitización de
+  testids con guiones, `buildCandidates` en orden estricto testid > role > label > id > attribute),
+  sesión con coalescencia (keystrokes → un `fill`; transiciones vía `framenavigated` incluyendo rutas
+  hash same-document; clicks de foco ignorados), conversión a IR determinista (oráculo `observed` del
+  URL final, plegado de navegación causada, detección de subsecuencias repetidas no solapadas como
+  flows parametrizados). 33 tests (unit + e2e).
+- ✅ Persistencia: migración `0007_tests` (tests con lifecycle draft/approved/archived + flows),
+  repositorio `TestsRepository`. Job `record`: sesión en vivo con eventos stream, canal de interacciones
+  acotado (solo testid + navegación same-origin; sin JS/CSS arbitrario), registro de elementos en el
+  Element Registry con evidencia (candidatos estrictos + identidad semántica) y espejo en KB (nodos
+  element/page + aristas `contains`, provenance `observed`).
+- ✅ Rutas: `/api/jobs/:id/recording` (estado/interacciones/stop), `/api/projects/:id/tests`
+  (list/get/patch lifecycle), `…/tests/:id/assertions` (aserciones explícitas con provenance
+  `approved`), `…/flows`, `…/elements`.
+- ✅ UI: página Recorder (formulario + sesión en vivo con acciones stream + formulario de interacción +
+  stop), Tests (lista con filtro de estado + flows detectados) y TestDetail (pasos con badges de
+  provenance, añadir aserciones explícitas, aprobar/archivar). 2 e2e nuevos.
+- ✅ Fix compilador: resolución de elementos transitiva vía `runFlow` (elementos usados solo dentro de
+  un flow ahora resuelven; test de regresión).
+
+**Criterios de aceptación:**
+1. ✅ Grabación manual de un flujo en reference-app (login + dos altas de cliente vía canal de
+   interacciones) produce IR válida (`pnpm acceptance:phase4`: steps navigate/fill/fill/click/runFlow/
+   runFlow/assert, generada por recorder, oráculo observado).
+2. ✅ La IR compilada compila, typechequea y ejecuta verde contra reference-app (proyecto Playwright
+   standalone; el flujo grabado se replaya y pasa en ~1s).
+3. ✅ Elementos quedan en el registry con evidencia (8 elementos con candidatos testid e identidad
+   semántica; testids con guiones sanitizados a `customer_form.*`).
+4. ✅ El flujo detectado como reusable aparece como flow parametrizado (`name`, `email`, `company`
+   diferían entre ocurrencias; dos pasos `runFlow` con sus valores).
+5. ✅ `observed` ≠ aprobado: el test nace `draft`; la aprobación explícita y las aserciones humanas
+   (provenance `approved`) ocurren vía API de revisión.
 
 ---
 

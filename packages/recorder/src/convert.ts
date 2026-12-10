@@ -61,17 +61,18 @@ function signatureOf(action: RecordedAction, logicalIdOf: Map<string, string>): 
 }
 
 /**
- * Finds the longest contiguous subsequence (len ≥ 2) occurring at ≥ 2 offsets.
- * Lengths are scanned from longest to shortest, so the first hit is the
- * longest (and earliest start at that length). Recordings are short, so the
- * O(n^3) worst case is acceptable.
+ * Finds the longest contiguous subsequence (len ≥ 2) occurring at ≥ 2
+ * NON-OVERLAPPING offsets. Lengths are scanned from longest to shortest, so
+ * the first hit is the longest (and earliest start at that length).
+ * Recordings are short, so the O(n^3) worst case is acceptable.
  */
 function findRepeatedSubsequence(signatures: readonly string[]): { start: number; length: number } | null {
   const n = signatures.length;
   for (let length = n; length >= 2; length--) {
     for (let start = 0; start + length < n; start++) {
       const candidate = signatures.slice(start, start + length).join("|");
-      for (let other = start + 1; other + length <= n; other++) {
+      // Non-overlapping: the next occurrence must start after this window ends.
+      for (let other = start + length; other + length <= n; other++) {
         if (signatures.slice(other, other + length).join("|") === candidate) {
           return { start, length };
         }
@@ -81,16 +82,54 @@ function findRepeatedSubsequence(signatures: readonly string[]): { start: number
   return null;
 }
 
+/**
+ * Navigation noise folding (§12: "ignorar ruido"): in SPAs the URL change
+ * recorded after a click/submit/check/select is the transition CAUSED by that
+ * action — replaying it as a separate `goto` would reload the page and lose
+ * SPA state. Consecutive navigates collapse to the settled URL; a navigate
+ * after a fill is kept (nothing else expresses it).
+ */
+const TRANSITION_CAUSING_KINDS = new Set(["click", "submit", "check", "select"]);
+
+export function foldNavigationNoise(actions: readonly RecordedAction[]): RecordedAction[] {
+  const result: RecordedAction[] = [];
+  for (const action of actions) {
+    if (action.kind !== "navigate") {
+      result.push(action);
+      continue;
+    }
+    const previous = result[result.length - 1];
+    if (previous === undefined) {
+      result.push(action); // leading navigate: the recording's starting point
+      continue;
+    }
+    if (previous.kind === "navigate") {
+      result[result.length - 1] = action; // collapse consecutive navigates
+      continue;
+    }
+    if (TRANSITION_CAUSING_KINDS.has(previous.kind)) continue; // caused transition
+    result.push(action); // navigate after fill: keep
+  }
+  return result;
+}
+
 export function convertRecording(options: ConvertOptions): ConversionResult {
   const { recording } = options;
   const diagnostics: string[] = [];
+  // `submit` events produce no executable step (the triggering click already
+  // covers them) and their signature is positionally ambiguous, so they are
+  // excluded from structure detection. Navigation noise is then folded (see
+  // foldNavigationNoise); the effective sequence drives signatures, flow
+  // detection and steps. Evidence/URL tracking below uses it too.
+  const structuralActions = recording.actions.filter((action) => action.kind !== "submit");
+  const effectiveActions = foldNavigationNoise(structuralActions);
 
   // 1. Collect unique element targets (by stable key), preserving first-seen
   // order, plus the URL each element was first seen on (for KB provenance).
   const targetsByKey = new Map<string, IdentifiedTarget>();
   const urlByKey = new Map<string, string>();
   let currentUrl: string | null = null;
-  for (const action of recording.actions) {
+  for (const action of effectiveActions) {
     if (action.kind === "navigate") {
       currentUrl = action.url;
       continue;
@@ -120,7 +159,7 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
   }
 
   // 3. Detect a reusable flow (longest repeated subsequence) before building steps.
-  const signatures = recording.actions.map((action) => signatureOf(action, logicalIdByKey));
+  const signatures = effectiveActions.map((action) => signatureOf(action, logicalIdByKey));
   const repeated = findRepeatedSubsequence(signatures);
   const flows: Flow[] = [];
   // stepOverrides[index] replaces an action with a runFlow step (when extracted).
@@ -131,11 +170,11 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
 
   if (repeated !== null) {
     const flowId = `flow-${recording.recordingId.slice(4, 12)}`;
-    const flowActions = recording.actions.slice(repeated.start, repeated.start + repeated.length);
+    const flowActions = effectiveActions.slice(repeated.start, repeated.start + repeated.length);
     // Collect all occurrences to find parameterizable values.
     const occurrences: RecordedAction[][] = [];
-    for (let other = repeated.start + repeated.length; other + repeated.length <= recording.actions.length; other++) {
-      const slice = recording.actions.slice(other, other + repeated.length);
+    for (let other = repeated.start + repeated.length; other + repeated.length <= effectiveActions.length; other++) {
+      const slice = effectiveActions.slice(other, other + repeated.length);
       if (slice.map((a, i) => signatureOf(a, logicalIdByKey)).join("|") === flowActions.map((a, i) => signatureOf(a, logicalIdByKey)).join("|")) {
         occurrences.push(slice);
       }
@@ -190,21 +229,21 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
     };
     replaceAt(repeated.start, flowActions);
     for (const occurrence of occurrences) {
-      const idx = recording.actions.indexOf(occurrence[0]!);
+      const idx = effectiveActions.indexOf(occurrence[0]!);
       if (idx !== -1) replaceAt(idx, occurrence);
     }
   }
 
   // 4. Build steps (skipping indices covered by extracted flow ranges).
   const steps: Step[] = [];
-  for (let index = 0; index < recording.actions.length; index++) {
+  for (let index = 0; index < effectiveActions.length; index++) {
     if (covered.has(index)) continue;
     const override = stepOverrides.get(index);
     if (override !== undefined) {
       steps.push(override);
       continue;
     }
-    const action = recording.actions[index]!;
+    const action = effectiveActions[index]!;
     const step = actionToStep(action, logicalIdByKey);
     if (step !== null) steps.push(step);
   }

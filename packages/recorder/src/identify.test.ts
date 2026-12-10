@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecordedElement } from "@sentinelqa/browser";
-import { buildCandidates, deriveLogicalId, identifyElement, slugify, stableKey } from "./identify.js";
+import { buildCandidates, deriveLogicalId, identifyElement, sanitizeLogicalId, slugify, stableKey } from "./identify.js";
 
 /**
  * Unit tests for the recorder's semantic identification (instructions §12,
@@ -52,9 +52,37 @@ describe("slugify", () => {
   });
 });
 
+describe("sanitizeLogicalId", () => {
+  it("preserves valid ids untouched", () => {
+    expect(sanitizeLogicalId("login.email")).toBe("login.email");
+    expect(sanitizeLogicalId("checkout.confirmButton")).toBe("checkout.confirmButton");
+  });
+
+  it("replaces illegal characters per segment, preserving case", () => {
+    expect(sanitizeLogicalId("customer-form.name")).toBe("customer_form.name");
+    expect(sanitizeLogicalId("my button!")).toBe("my_button_");
+    expect(sanitizeLogicalId("a.b-c")).toBe("a.b_c");
+  });
+
+  it("handles empty segments and digit-leading segments", () => {
+    expect(sanitizeLogicalId("a..b")).toBe("a.element.b");
+    expect(sanitizeLogicalId("2fa.code")).toBe("el_2fa.code");
+    expect(sanitizeLogicalId("")).toBeNull();
+  });
+});
+
 describe("deriveLogicalId", () => {
   it("passes a well-formed data-testid through as the logical id", () => {
     expect(deriveLogicalId(element({ tag: "button", testId: "checkout.confirm" }))).toBe("checkout.confirm");
+  });
+
+  it("sanitizes hyphenated testids instead of falling back to the accessible name", () => {
+    expect(deriveLogicalId(element({ tag: "input", testId: "customer-form.name", accessibleName: "Name" }))).toBe(
+      "customer_form.name",
+    );
+    expect(deriveLogicalId(element({ tag: "button", testId: "customer-form.submit", accessibleName: "Create" }))).toBe(
+      "customer_form.submit",
+    );
   });
 
   it("falls back to name, accessible name, placeholder, then role", () => {

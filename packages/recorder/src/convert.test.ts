@@ -69,8 +69,9 @@ describe("convertRecording — basic mapping", () => {
 
   it("maps actions 1:1 to IR steps referencing logical ids", () => {
     const result = convertRecording({ ...convertOptions, recording: rec });
+    // The trailing navigate follows the click that caused it → folded noise.
     const kinds = result.test.steps.map((step) => step.kind);
-    expect(kinds).toEqual(["navigate", "fill", "click", "navigate", "assert"]);
+    expect(kinds).toEqual(["navigate", "fill", "click", "assert"]);
     const fill = result.test.steps[1] as Extract<Step, { kind: "fill" }>;
     expect(fill.element).toBe("login.email");
     expect(fill.value).toBe("admin@reference.local");
@@ -80,7 +81,7 @@ describe("convertRecording — basic mapping", () => {
 
   it("emits an observed-only URL assertion for the final page reached", () => {
     const result = convertRecording({ ...convertOptions, recording: rec });
-    const assertion = result.test.steps[4] as Extract<Step, { kind: "assert" }>;
+    const assertion = result.test.steps[3] as Extract<Step, { kind: "assert" }>;
     expect(assertion.target).toEqual({ url: true });
     expect(assertion.check).toBe("contains");
     expect(assertion.expected).toBe("#/dashboard");
@@ -155,6 +156,51 @@ describe("convertRecording — edge cases", () => {
   });
 });
 
+describe("convertRecording — navigation noise folding", () => {
+  it("drops the navigate caused by the preceding click (SPA transition)", () => {
+    const rec = recording({
+      pages: ["http://app.test/login", "http://app.test/#/dashboard"],
+      actions: [
+        { kind: "navigate", url: "http://app.test/login", at: "t" },
+        { kind: "fill", target: target({ tag: "input", testId: "login.email" }, "login.email"), value: "a@b.c", at: "t" },
+        { kind: "click", target: target({ tag: "button", testId: "login.submit" }, "login.submit"), at: "t" },
+        { kind: "navigate", url: "http://app.test/#/dashboard", at: "t" }, // caused by the click
+      ],
+    });
+    const result = convertRecording({ ...convertOptions, recording: rec });
+    const kinds = result.test.steps.map((step) => step.kind);
+    expect(kinds).toEqual(["navigate", "fill", "click", "assert"]);
+  });
+
+  it("collapses consecutive navigates to the settled URL", () => {
+    const rec = recording({
+      pages: ["http://app.test/", "http://app.test/#/login"],
+      actions: [
+        { kind: "navigate", url: "http://app.test/", at: "t" },
+        { kind: "navigate", url: "http://app.test/#/login", at: "t" }, // app boot redirect
+        { kind: "click", target: target({ tag: "button", testId: "go" }, "go"), at: "t" },
+      ],
+    });
+    const result = convertRecording({ ...convertOptions, recording: rec });
+    const first = result.test.steps[0] as Extract<Step, { kind: "navigate" }>;
+    expect(first.target).toBe("/#/login");
+  });
+
+  it("keeps a navigate that follows a fill (nothing else expresses it)", () => {
+    const rec = recording({
+      pages: ["http://app.test/search", "http://app.test/results"],
+      actions: [
+        { kind: "navigate", url: "http://app.test/search", at: "t" },
+        { kind: "fill", target: target({ tag: "input", testId: "q" }, "q"), value: "term", at: "t" },
+        { kind: "navigate", url: "http://app.test/results", at: "t" },
+      ],
+    });
+    const result = convertRecording({ ...convertOptions, recording: rec });
+    const kinds = result.test.steps.map((step) => step.kind);
+    expect(kinds).toEqual(["navigate", "fill", "navigate", "assert"]);
+  });
+});
+
 describe("convertRecording — reusable flow detection", () => {
   // Two identical fill+click subsequences with different typed values.
   const repeated = recording({
@@ -197,5 +243,39 @@ describe("convertRecording — reusable flow detection", () => {
     });
     const result = convertRecording({ ...convertOptions, recording: once });
     expect(result.flows).toHaveLength(0);
+  });
+
+  it("ignores submit events when detecting structure (login submit must not glue blocks)", () => {
+    // Mirrors the reference-app acceptance scenario: a login block ending in
+    // submit, then two identical "add" blocks (each ending in submit). The
+    // flow must be the add block only — twice, parameterized.
+    const withSubmits = recording({
+      pages: ["http://app.test/login", "http://app.test/dashboard"],
+      actions: [
+        { kind: "navigate", url: "http://app.test/login", at: "t" },
+        { kind: "fill", target: target({ tag: "input", testId: "login.email" }, "login.email"), value: "a@b.c", at: "t" },
+        { kind: "click", target: target({ tag: "button", testId: "login.submit" }, "login.submit"), at: "t" },
+        { kind: "submit", form: { action: null, method: null, name: null, fields: [] }, at: "t" },
+        { kind: "navigate", url: "http://app.test/dashboard", at: "t" }, // caused by the click
+        { kind: "click", target: target({ tag: "button", testId: "items.add" }, "items.add"), at: "t" },
+        { kind: "fill", target: target({ tag: "input", testId: "items.name" }, "items.name"), value: "Chair", at: "t" },
+        { kind: "click", target: target({ tag: "button", testId: "items.submit" }, "items.submit"), at: "t" },
+        { kind: "submit", form: { action: null, method: null, name: null, fields: [] }, at: "t" },
+        { kind: "click", target: target({ tag: "button", testId: "items.add" }, "items.add"), at: "t" },
+        { kind: "fill", target: target({ tag: "input", testId: "items.name" }, "items.name"), value: "Lamp", at: "t" },
+        { kind: "click", target: target({ tag: "button", testId: "items.submit" }, "items.submit"), at: "t" },
+        { kind: "submit", form: { action: null, method: null, name: null, fields: [] }, at: "t" },
+      ],
+    });
+    const result = convertRecording({ ...convertOptions, recording: withSubmits });
+    expect(result.flows).toHaveLength(1);
+    expect(result.flows[0]!.params).toEqual(["name"]);
+    const runFlows = result.test.steps.filter((s) => s.kind === "runFlow") as Extract<Step, { kind: "runFlow" }>[];
+    expect(runFlows).toHaveLength(2);
+    expect(runFlows[0]!.with).toEqual({ name: "Chair" });
+    expect(runFlows[1]!.with).toEqual({ name: "Lamp" });
+    // The login submit did NOT glue into the flow: steps are navigate, fill,
+    // click, runFlow, runFlow (+ observed assert).
+    expect(result.test.steps.map((s) => s.kind)).toEqual(["navigate", "fill", "click", "runFlow", "runFlow", "assert"]);
   });
 });

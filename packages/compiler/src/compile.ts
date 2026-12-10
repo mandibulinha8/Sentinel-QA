@@ -281,8 +281,11 @@ export async function compileProject(input: CompileProjectInput): Promise<Compil
       );
     }
 
-    // Resolve elements referenced by this test.
+    // Resolve elements referenced by this test — including elements reached
+    // transitively through runFlow steps (a flow's elements are only
+    // resolvable when the spec that runs the flow is generated).
     const resolved = new Map<string, ResolvedElementInfo>();
+    const resolvedFlows = new Set<string>();
     const visitSteps = (steps: readonly Step[]): void => {
       for (const step of steps) {
         const refs = elementRefsOf(step);
@@ -321,6 +324,13 @@ export async function compileProject(input: CompileProjectInput): Promise<Compil
         if (step.kind === "if") {
           visitSteps(step.then);
           if (step.else !== undefined) visitSteps(step.else);
+        }
+        if (step.kind === "runFlow" && !resolvedFlows.has(step.flow)) {
+          const flow = flows.get(step.flow);
+          if (flow !== undefined) {
+            resolvedFlows.add(step.flow); // cycle guard
+            visitSteps(flow.steps);
+          }
         }
       }
     };

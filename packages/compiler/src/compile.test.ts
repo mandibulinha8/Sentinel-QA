@@ -148,6 +148,50 @@ describe("compileProject", () => {
     expect(existsSync(join(outputDir, "tests/auth/AUTH-003.spec.ts"))).toBe(false);
   });
 
+  it("resolves elements referenced only through a runFlow step", async () => {
+    // Regression: a flow's elements are not in the test's own steps, so the
+    // resolver must descend into referenced flows or codegen fails.
+    const flowTest = {
+      schemaVersion: "1",
+      id: "FLOW-001",
+      name: "Add two items via flow",
+      suite: "flows",
+      steps: [
+        { kind: "navigate", target: "/items" },
+        { kind: "runFlow", flow: "add-item", with: { name: "Chair" } },
+        { kind: "runFlow", flow: "add-item", with: { name: "Lamp" } },
+      ],
+    };
+    const flow = {
+      id: "add-item",
+      name: "Add item",
+      params: ["name"],
+      steps: [
+        { kind: "fill", element: "item.name", value: "{{name}}" },
+        { kind: "click", element: "item.add" },
+      ],
+    };
+    const result = await compileProject(
+      baseInput({
+        tests: [flowTest],
+        flows: [flow],
+        elements: [
+          { logicalId: "item.name", candidates: [{ candidate: { strategy: "testid", value: "item-name" } }] },
+          { logicalId: "item.add", candidates: [{ candidate: { strategy: "testid", value: "item-add" } }] },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+
+    const elements = readFile("elements.ts");
+    expect(elements).toContain('export const item_name = (page: Page): Locator => page.getByTestId("item-name");');
+    expect(elements).toContain('export const item_add = (page: Page): Locator => page.getByTestId("item-add");');
+    const spec = readFile("tests/flows/FLOW-001.spec.ts");
+    expect(spec).toContain("item_name");
+    expect(spec).toContain("item_add");
+  });
+
   it("forces full recompilation when incremental is disabled", async () => {
     await compileProject(baseInput());
     const result = await compileProject(baseInput({ incremental: false }));

@@ -7,5 +7,16 @@ export { registerJobRoutes } from "./routes/jobs.js";
 export { registerAiActivityRoutes } from "./routes/ai-activity.js";
 export { registerEventRoutes } from "./routes/events.js";
 export { registerKnowledgeRoutes } from "./routes/knowledge.js";
+export { registerRecordingRoutes } from "./routes/recording.js";
+export { registerTestsRoutes } from "./routes/tests.js";
 export { registerExplorationHandler, explorationParamsSchema } from "./jobs/exploration.js";
 export type { ExplorationJobDeps, ExplorationParams } from "./jobs/exploration.js";
+export {
+  registerRecordingHandler,
+  recordingParamsSchema,
+  recordingInteractionSchema,
+  performRecordingInteraction,
+  stopRecording,
+  getActiveRecording,
+} from "./jobs/recording.js";
+export type { RecordingJobDeps, RecordingParams, RecordingInteraction, ActiveRecording } from "./jobs/recording.js";
