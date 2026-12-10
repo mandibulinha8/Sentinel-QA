@@ -1,0 +1,109 @@
+/**
+ * Development entry point: API server + web UI.
+ *
+ * Run: pnpm dev
+ *
+ * - Loads configuration (optional sentinelqa.config.json + env overrides).
+ * - Opens the SQLite database under dataDir (migrations applied).
+ * - Wires repositories, the job manager and the AI service (when providers
+ *   are configured); every AI call is persisted through the metrics sink.
+ * - Serves the built web UI when apps/web/dist exists; otherwise spawns the
+ *   Vite dev server (UI on http://localhost:5273, /api proxied here).
+ */
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { loadConfig } from "../packages/config/src/index.js";
+import {
+  closeDatabase,
+  createAiCallsRepository,
+  createJobsRepository,
+  createProjectsRepository,
+  migrate,
+  openDatabase,
+} from "../packages/db/src/index.js";
+import { JobManager } from "../packages/runtime/src/index.js";
+import { createApp } from "../packages/server/src/app.js";
+import { createAiService } from "../packages/ai/src/index.js";
+
+const ROOT = resolve(import.meta.dirname, "..");
+
+async function main(): Promise<void> {
+  const config = loadConfig({ cwd: ROOT });
+  mkdirSync(config.dataDir, { recursive: true });
+  const db = openDatabase(join(config.dataDir, "sentinelqa.sqlite"));
+  migrate(db);
+
+  const projects = createProjectsRepository(db);
+  const jobs = createJobsRepository(db);
+  const aiCalls = createAiCallsRepository(db);
+
+  const jobManager = new JobManager({
+    jobs,
+    maxConcurrentJobs: config.budgets.maxConcurrentJobs,
+    budgets: {
+      maxActions: config.budgets.defaultMaxActions,
+      maxMinutes: config.budgets.defaultMaxMinutes,
+      maxTokens: config.budgets.defaultMaxTokens,
+      maxDepth: config.budgets.defaultMaxDepth,
+    },
+  });
+  // Phase 2 registers no intelligent handlers yet (explorer/designer/builder
+  // arrive in later phases); submitting those kinds fails with a clear error
+  // until then — no fake work is ever simulated.
+
+  if (config.ai.providers.length > 0) {
+    const aiService = createAiService({
+      config: config.ai,
+      onCall: (metrics) => {
+        aiCalls.record(metrics);
+      },
+    });
+    // Exposed for future orchestrators within this process.
+    void aiService;
+  }
+
+  const webDist = join(ROOT, "apps", "web", "dist");
+  const hasBuiltUi = existsSync(join(webDist, "index.html"));
+  const app = createApp(
+    { config, projects, jobs, aiCalls, jobManager },
+    hasBuiltUi ? { staticDir: webDist } : {},
+  );
+  await jobManager.start();
+  await app.listen({ host: config.server.host, port: config.server.port });
+  console.log(`[sentinelqa] API server listening on http://${config.server.host}:${config.server.port}`);
+  if (hasBuiltUi) {
+    console.log(`[sentinelqa] serving built web UI from ${webDist}`);
+  }
+
+  let vite: ChildProcess | undefined;
+  if (!hasBuiltUi) {
+    vite = spawn("pnpm", ["--filter", "@sentinelqa/web", "dev"], {
+      cwd: ROOT,
+      shell: true,
+      stdio: "inherit",
+      env: { ...process.env, SENTINELQA_API: `http://127.0.0.1:${config.server.port}` },
+    });
+    console.log(`[sentinelqa] web dev server starting on http://localhost:5273 (proxy /api → http://127.0.0.1:${config.server.port})`);
+  }
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n[sentinelqa] ${signal} received — shutting down…`);
+    vite?.kill();
+    await app.close();
+    await jobManager.stop();
+    closeDatabase(db);
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

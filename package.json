@@ -14,13 +14,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b tsconfig.json",
+    "dev": "tsx scripts/dev.ts",
     "acceptance:phase1": "tsx scripts/acceptance-phase1.ts",
+    "acceptance:phase2": "tsx scripts/acceptance-phase2.ts",
     "generate:demo": "tsx scripts/generate-demo.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }

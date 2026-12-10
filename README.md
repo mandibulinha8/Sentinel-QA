@@ -4,7 +4,7 @@ Plataforma de QA Automation asistida por IA con **ejecución determinista**: Pla
 automatización y una capa inteligente (descubrimiento, diseño, generación, diagnóstico, mantenimiento) que
 nunca interviene en la ejecución de los tests.
 
-> Estado: **Fase 0 — cimientos** (monorepo, contratos, persistencia, configuración, logging).
+> Estado: **Fase 2 — AI infrastructure** (proveedores IA, job manager persistente, API Fastify + UI inicial).
 > Ver `docs/ROADMAP.md` para el plan completo y `docs/ARCHITECTURE.md` para el diseño.
 
 ## Requisitos
@@ -16,15 +16,29 @@ nunca interviene en la ejecución de los tests.
 
 ```bash
 pnpm install
-pnpm build     # compila todos los paquetes (tsc -b, orden topológico)
-pnpm test      # tests unitarios/de integración (Vitest)
+pnpm build                    # compila todos los paquetes (tsc -b, orden topológico)
+pnpm test                     # tests unitarios/de integración (Vitest)
+pnpm dev                      # API server (127.0.0.1:8080) + UI web (localhost:5273)
+```
+
+Overrides por entorno: `SENTINELQA_DATA_DIR`, `SENTINELQA_SERVER_PORT`, `SENTINELQA_SERVER_HOST`,
+`SENTINELQA_LOG_LEVEL`, `SENTINELQA_HEADLESS`.
+
+## Scripts de verificación
+
+```bash
+pnpm acceptance:phase1        # IR a mano → proyecto Playwright → ejecución real contra reference-app
+pnpm acceptance:phase2        # IA simulada local + jobs vía API + reinicio + SSE + defensa de inyección
+pnpm generate:demo            # compila la IR de aceptación a generated/demo-project/ (inspección)
+SENTINELQA_E2E=1 pnpm vitest run packages/browser apps/web   # e2e con Chromium real (browser + UI)
 ```
 
 ## Estructura
 
 ```
 packages/   Código del framework (@sentinelqa/*)
-apps/       reference-app (benchmark de desarrollo) y benchmark (ERPNext)
+apps/       reference-app (benchmark de desarrollo), web (UI), benchmark (ERPNext, fases futuras)
+scripts/    dev server y scripts de aceptación
 docs/       ARCHITECTURE.md · ROADMAP.md · analysis.md · adr/
 ```
 

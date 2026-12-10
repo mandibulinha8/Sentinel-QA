@@ -1,0 +1,98 @@
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
+import { AiActivityPage } from "./pages/AiActivityPage";
+import { JobDetailPage } from "./pages/JobDetailPage";
+import { JobsPage } from "./pages/JobsPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+
+/**
+ * App shell: routing + TanStack Query + a single SSE connection that keeps
+ * job views live (ADR-0008/ADR-0012).
+ */
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 2000,
+    },
+  },
+});
+
+const NAV_ITEMS = [
+  { to: "/projects", label: "Projects" },
+  { to: "/jobs", label: "Jobs" },
+  { to: "/ai-activity", label: "AI Activity" },
+  { to: "/settings", label: "Settings" },
+] as const;
+
+function LiveEventsBridge(): null {
+  const client = useQueryClient();
+  useEffect(() => {
+    const source = new EventSource("/api/events");
+    source.addEventListener("job-event", (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { jobId?: string };
+        void client.invalidateQueries({ queryKey: ["jobs"] });
+        if (typeof data.jobId === "string") {
+          void client.invalidateQueries({ queryKey: ["job", data.jobId] });
+          void client.invalidateQueries({ queryKey: ["job-events", data.jobId] });
+        }
+      } catch {
+        // Ignore malformed frames; the stream self-heals on reconnect.
+      }
+    });
+    source.onerror = () => {
+      // EventSource reconnects automatically.
+    };
+    return () => source.close();
+  }, [client]);
+  return null;
+}
+
+function Layout({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark">S</span>
+          <span className="brand-name">SentinelQA</span>
+        </div>
+        <nav aria-label="Main">
+          {NAV_ITEMS.map((item) => (
+            <Link key={item.to} to={item.to} className={location.pathname.startsWith(item.to) ? "nav-link active" : "nav-link"}>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="sidebar-footer">Phase 2 · deterministic core</div>
+      </aside>
+      <main className="content">{children}</main>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <LiveEventsBridge />
+        <Layout>
+          <Routes>
+            <Route path="/" element={<ProjectsPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/jobs/:id" element={<JobDetailPage />} />
+            <Route path="/ai-activity" element={<AiActivityPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<ProjectsPage />} />
+          </Routes>
+        </Layout>
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+}

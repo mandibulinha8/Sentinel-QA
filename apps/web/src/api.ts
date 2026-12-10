@@ -1,0 +1,175 @@
+/**
+ * Typed API client for the SentinelQA server. Every component consumes real
+ * backend data through these helpers — no mocks (ADR-0012).
+ */
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string | null;
+  config: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type JobStatus = "queued" | "running" | "paused" | "cancelling" | "cancelled" | "finished" | "failed";
+
+export interface JobRecord {
+  id: string;
+  kind: string;
+  status: JobStatus;
+  projectId: string | null;
+  correlationId: string | null;
+  params: unknown;
+  progress: unknown;
+  budget: unknown;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface JobEvent {
+  id: string;
+  jobId: string;
+  seq: number;
+  type: string;
+  payload: unknown;
+  at: string;
+}
+
+export interface AiCall {
+  id: string;
+  correlationId: string | null;
+  jobId: string | null;
+  task: string;
+  role: string | null;
+  providerId: string;
+  modelId: string;
+  mode: string;
+  status: "ok" | "error" | "cancelled" | "rejected";
+  attempts: number;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  latencyMs: number | null;
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  metadata: unknown;
+}
+
+export interface AiSummary {
+  totalCalls: number;
+  okCalls: number;
+  errorCalls: number;
+  cancelledCalls: number;
+  rejectedCalls: number;
+  promptTokens: number;
+  completionTokens: number;
+  averageLatencyMs: number | null;
+  byTask: Array<{ task: string; calls: number }>;
+  byModel: Array<{ providerId: string; modelId: string; calls: number }>;
+}
+
+export interface SettingsView {
+  dataDir: string;
+  log: { level: string };
+  server: { host: string; port: number };
+  browser: Record<string, unknown>;
+  locatorPolicy: Record<string, unknown>;
+  budgets: Record<string, number>;
+  ai: {
+    providers: Array<{
+      id: string;
+      name: string;
+      kind: string;
+      baseUrl: string;
+      apiKeyEnv: string | null;
+      apiKeyPresent: boolean;
+      timeoutMs: number;
+      maxRetries: number;
+      concurrency: number;
+    }>;
+    models: Array<{
+      id: string;
+      modelId: string;
+      providerId: string;
+      roles: string[];
+      contextWindow?: number;
+      maxOutputTokens?: number;
+      temperature?: number;
+      capabilities: { structuredOutput: string; vision: boolean; toolCalling: boolean };
+    }>;
+    defaultRoles: Record<string, string | undefined>;
+  };
+  security: { masterKeyEnv: string };
+}
+
+export interface ApiError {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly apiError: ApiError,
+  ) {
+    super(apiError.message);
+    this.name = "ApiRequestError";
+  }
+}
+
+async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  if (response.status === 204) return undefined as T;
+  const body = (await response.json()) as T | { error: ApiError };
+  if (!response.ok) {
+    const error = (body as { error: ApiError }).error;
+    throw new ApiRequestError(response.status, error ?? { code: "UNKNOWN", message: response.statusText });
+  }
+  return body as T;
+}
+
+export const api = {
+  projects: {
+    list: (): Promise<{ items: Project[] }> => http("/api/projects"),
+    create: (input: { name: string; description?: string | null }): Promise<Project> =>
+      http("/api/projects", { method: "POST", body: JSON.stringify(input) }),
+    remove: (id: string): Promise<void> => http(`/api/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  },
+  jobs: {
+    list: (filter: { status?: string; kind?: string; limit?: number } = {}): Promise<{ items: JobRecord[] }> => {
+      const query = new URLSearchParams();
+      if (filter.status) query.set("status", filter.status);
+      if (filter.kind) query.set("kind", filter.kind);
+      if (filter.limit) query.set("limit", String(filter.limit));
+      const suffix = query.toString();
+      return http(`/api/jobs${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    get: (id: string): Promise<JobRecord> => http(`/api/jobs/${encodeURIComponent(id)}`),
+    events: (id: string, limit = 200): Promise<{ items: JobEvent[] }> =>
+      http(`/api/jobs/${encodeURIComponent(id)}/events?limit=${limit}`),
+    submit: (input: { kind: string; projectId?: string | null; params?: unknown }): Promise<JobRecord> =>
+      http("/api/jobs", { method: "POST", body: JSON.stringify(input) }),
+    pause: (id: string): Promise<JobRecord> => http(`/api/jobs/${encodeURIComponent(id)}/pause`, { method: "POST" }),
+    resume: (id: string): Promise<JobRecord> => http(`/api/jobs/${encodeURIComponent(id)}/resume`, { method: "POST" }),
+    cancel: (id: string): Promise<JobRecord> => http(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+    traceUrl: (id: string): string => `/api/jobs/${encodeURIComponent(id)}/trace.jsonl`,
+  },
+  ai: {
+    list: (filter: { limit?: number } = {}): Promise<{ items: AiCall[] }> => {
+      const query = new URLSearchParams();
+      if (filter.limit) query.set("limit", String(filter.limit));
+      const suffix = query.toString();
+      return http(`/api/ai-activity${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    summary: (): Promise<AiSummary> => http("/api/ai-activity/summary"),
+  },
+  settings: (): Promise<SettingsView> => http("/api/settings"),
+};

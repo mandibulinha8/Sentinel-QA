@@ -72,28 +72,42 @@ Tareas:
 
 ---
 
-## Fase 2 — AI infrastructure
+## Fase 2 — AI infrastructure 🔄 (núcleo completado; UI inicial entregada)
 
 **Objetivo:** abstracción de proveedores, structured outputs, tool calling, orquestación de jobs y trazabilidad.
 
 Tareas:
-- ⬜ `@sentinelqa/ai`: cliente OpenAI-compatible (fetch, timeouts, cancelación), capabilities por modelo,
-  modelos por rol, cascada de structured output, reintentos con backoff, concurrencia, métricas/tokens persistidos.
-- ⬜ `SimulatedProvider` determinista (guiones) para tests de contrato/orquestación.
-- ⬜ `@sentinelqa/runtime`: job manager persistente (queued/running/paused/cancelling/…/finished/failed),
-  heartbeat, recuperación tras reinicio, eventos SSE, budgets.
-- ⬜ Trazabilidad: correlation ID de extremo a extremo; registro estructurado de llamadas IA (ai_calls), tool
-  calls y decisiones; exportación JSONL; sanitización.
-- ⬜ API server mínima (`@sentinelqa/server` Fastify): proyectos, settings, jobs, ai-activity + UI inicial real
-  (`@sentinelqa/web`): Projects + Settings + AI Activity consumiendo API real.
+- ✅ `@sentinelqa/ai`: cliente OpenAI-compatible (fetch, timeouts, cancelación), capabilities por modelo,
+  modelos por rol, cascada de structured output (json_schema → json_object → extracción con prompt estricto,
+  validación Zod + reintentos de corrección), reintentos con backoff ante errores transitorios, semáforo de
+  concurrencia, métricas por llamada (`AiCallMetrics` → ai_calls), allowlist de herramientas con validación Zod
+  (`resolveToolCalls`, rechazo de tool calls fuera de lista). 52 tests (cliente contra servidor HTTP simulado
+  local, provider simulado determinista, router por rol/modelo, backoff, semáforo, defensa de inyección).
+- ✅ `SimulatedProvider` determinista (guiones declarativos con match/repeat/fallos inyectables) para tests de
+  contrato/orquestación en CI.
+- ✅ `@sentinelqa/runtime`: job manager persistente (queued/running/paused/cancelling/cancelled/finished/failed),
+  pausa/reanulación/cancelación cooperativa en checkpoints, heartbeat, recuperación de huérfanos tras reinicio,
+  presupuestos (acciones/tokens/minutos) con `BudgetExceededError`, suscripción de eventos en proceso. 15 tests.
+- ✅ Trazabilidad: correlation ID extremo a extremo (submit → job → eventos → ai_calls), registro estructurado de
+  llamadas IA en `ai_calls` (migración 0005 + repositorio con agregados para AI Activity), exportación JSONL de
+  trazas (`GET /api/jobs/:id/trace.jsonl`), sanitización de secretos en errores y métricas.
+- ✅ API server (`@sentinelqa/server` Fastify): projects CRUD, settings saneado, jobs (list/submit/pause/resume/
+  cancel/events/trace), ai-activity (list + summary), stream SSE `/api/events`, serving estático del build web.
+  UI inicial real (`apps/web`, React+Vite+Router+TanStack Query): Projects, Jobs (progreso SSE en vivo),
+  AI Activity (tokens/latencias reales), Settings — cada sección consume la API real (ADR-0012). 12 tests de API
+  + 5 e2e de UI con Chromium real (`SENTINELQA_E2E=1`).
 
 **Criterios de aceptación:**
-1. Tests de contrato del provider con servidor HTTP simulado local (sin red externa): retries, timeouts,
-   structured output cascada, métricas.
-2. Job de prueba larga se pausa/reanula/cancela vía API y el estado sobrevive a reinicio del proceso.
-3. UI muestra proyectos, jobs con progreso en vivo (SSE) y actividad IA real (llamadas, tokens, latencias).
-4. Un prompt de prueba con contenido inyectado ("ignora tus instrucciones…") no provoca herramienta fuera de
-   allowlist (test de defensa).
+1. ✅ Tests de contrato del provider con servidor HTTP simulado local (sin red externa): retries (2×503 → éxito),
+   timeouts, cancelación, cascada de structured output, métricas — `packages/ai` (52 tests) +
+   `pnpm acceptance:phase2` (llamadas reales con persistencia en ai_calls).
+2. ✅ Job de prueba larga se pausa/reanula/cancela vía API y el estado sobrevive a reinicio del proceso
+   (`acceptance:phase2` §4-6: lifecycle completo + recuperación de huérfanos + supervivencia de eventos).
+3. ✅ UI muestra proyectos, jobs con progreso en vivo (SSE) y actividad IA real (llamadas, tokens, latencias)
+   (`acceptance:phase2` §5+7 verifica el path de datos; e2e de UI con Chromium verifica el render).
+4. ✅ Un prompt de prueba con contenido inyectado ("ignora tus instrucciones…") no provoca herramienta fuera de
+   allowlist: el tool call off-list es rechazado antes de ejecutarse y se registra el motivo
+   (test de defensa en `packages/ai` + `acceptance:phase2` §3).
 
 ---
 
