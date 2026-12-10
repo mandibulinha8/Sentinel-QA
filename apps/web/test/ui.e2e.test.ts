@@ -5,8 +5,10 @@ import { parseConfig } from "@sentinelqa/config";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createElementsRepository,
   createJobsRepository,
   createProjectsRepository,
+  createTestsRepository,
   migrate,
   openDatabase,
 } from "@sentinelqa/db";
@@ -139,8 +141,60 @@ describeMaybe("web UI (e2e)", () => {
       error: "provider timeout",
     });
 
+    // Seed a recorded test so the Tests review pages have real data (phase 4).
+    const tests = createTestsRepository(db);
+    const elements = createElementsRepository(db, {
+      enabledStrategies: ["testid", "role", "label", "id", "attribute", "css"],
+      ambiguityPolicy: "flag",
+      forbidFragile: true,
+    });
+    tests.createTest({
+      projectId: project.id,
+      id: "REC-UI-1",
+      suite: "recorded",
+      name: "Recorded login (UI fixture)",
+      ir: {
+        schemaVersion: "1",
+        id: "REC-UI-1",
+        name: "Recorded login (UI fixture)",
+        suite: "recorded",
+        requirements: [],
+        priority: "medium",
+        tags: ["recorded"],
+        oracleMode: "characterization",
+        variables: {},
+        data: {},
+        setup: [],
+        steps: [
+          { kind: "navigate", target: "/login" },
+          { kind: "fill", element: "login.email", value: "qa@sentinel.dev" },
+          { kind: "click", element: "login.submit" },
+          {
+            kind: "assert",
+            target: { url: true },
+            check: "contains",
+            expected: "/dashboard",
+            description: "Final page reached during recording",
+            provenance: { source: "observed", note: "Observed at recording rec_uifixture" },
+          },
+        ],
+        teardown: [],
+        metadata: { generatedBy: "recorder", recordingId: "rec_uifixture" },
+      },
+      status: "draft",
+      recordingId: "rec_uifixture",
+    });
+    elements.create({
+      projectId: project.id,
+      logicalId: "login.submit",
+      description: "Sign in",
+      role: "button",
+      accessibleName: "Sign in",
+      candidates: [{ candidate: { strategy: "testid", value: "login.submit" }, meta: { rank: 0, source: "recorder" } }],
+    });
+
     server = createApp(
-      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb },
+      { config: parsed.config, projects, jobs, aiCalls, jobManager: manager, kb, tests, elements },
       { staticDir: DIST },
     ) as unknown as TestServer;
     await manager.start();
@@ -275,5 +329,56 @@ describeMaybe("web UI (e2e)", () => {
     await page.getByTestId("graph-node-detail").waitFor({ timeout: 5_000 });
     const detailText = await page.getByTestId("graph-node-detail").innerText();
     expect(detailText).toContain("Provenance");
+  });
+
+  it("renders the Recorder launch form against real projects", async () => {
+    if (page === undefined) throw new Error("page missing");
+    await page.goto(`${baseUrl}/record`);
+    await page.getByTestId("recording-form").waitFor({ timeout: 10_000 });
+    const options = page.locator('[data-testid="record-project-select"] option');
+    let optionCount = 0;
+    for (let attempt = 0; attempt < 50 && optionCount === 0; attempt++) {
+      optionCount = await options.count();
+      if (optionCount === 0) await new Promise((res) => setTimeout(res, 100));
+    }
+    expect(optionCount).toBeGreaterThanOrEqual(1);
+    expect(await page.getByTestId("record-url-input").isVisible()).toBe(true);
+    expect(await page.getByTestId("record-test-name-input").isVisible()).toBe(true);
+    expect(await page.getByTestId("record-start-button").isEnabled()).toBe(true);
+  });
+
+  it("reviews a recorded test: steps, provenance, explicit assertion and approval", async () => {
+    if (page === undefined) throw new Error("page missing");
+    // The tests list shows the seeded recorded test.
+    await page.goto(`${baseUrl}/tests`);
+    const row = page.getByTestId("test-row").filter({ hasText: "REC-UI-1" });
+    await row.waitFor({ timeout: 10_000 });
+    expect(await page.getByTestId("test-status-REC-UI-1").innerText()).toBe("draft");
+
+    // Open the review detail.
+    await row.locator("a").click();
+    await page.getByTestId("test-steps").waitFor({ timeout: 10_000 });
+    const steps = page.locator('[data-testid="test-step-item"]');
+    expect(await steps.count()).toBe(4); // navigate, fill, click, assert
+    // The recorder assertion carries observed provenance (not approved).
+    expect(await page.getByTestId("step-provenance-3").innerText()).toBe("observed");
+
+    // Add an explicit human assertion (approved provenance).
+    await page.getByTestId("assertion-target-select").selectOption("url");
+    await page.getByTestId("assertion-check-select").selectOption("contains");
+    await page.getByTestId("assertion-expected-input").fill("/welcome");
+    await page.getByTestId("assertion-description-input").fill("lands on welcome");
+    await page.getByTestId("assertion-add-button").click();
+    await page.getByTestId("assertion-added").waitFor({ timeout: 10_000 });
+    // The new step appears with approved provenance.
+    await page.getByTestId("step-provenance-4").waitFor({ timeout: 5_000 });
+    expect(await page.getByTestId("step-provenance-4").innerText()).toBe("approved");
+
+    // Approve the test through the review lifecycle.
+    await page.getByTestId("test-approve-button").click();
+    await page
+      .getByTestId("test-detail-status")
+      .filter({ hasText: "approved" })
+      .waitFor({ timeout: 10_000 });
   });
 });

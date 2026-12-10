@@ -411,6 +411,17 @@ code {
   border-color: #0f7a3d44;
 }
 
+/* Test review lifecycle badges (phase 4). */
+.badge-draft {
+  background: #eef0f4;
+  color: #5a6472;
+}
+
+.badge-archived {
+  background: #f0eef4;
+  color: #6b5a72;
+}
+
 .metadata-code {
   display: block;
   max-height: 240px;

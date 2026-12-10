@@ -155,6 +155,80 @@ export interface KbSummary {
   byKind: Array<{ kind: string; count: number }>;
 }
 
+// -- Recording (phase 4) -----------------------------------------------------
+
+export type RecordedActionKind = "navigate" | "click" | "fill" | "select" | "check" | "submit";
+
+export interface RecordedAction {
+  kind: RecordedActionKind;
+  at: string;
+  url?: string;
+  value?: string;
+  checked?: boolean;
+  target?: { logicalId: string; key: string };
+}
+
+export interface RecordingState {
+  jobId: string;
+  recordingId: string;
+  startUrl: string;
+  currentUrl: string;
+  actionCount: number;
+  actions: RecordedAction[];
+  stopRequested: boolean;
+}
+
+export type TestStatus = "draft" | "approved" | "archived";
+
+export interface TestRecord {
+  projectId: string;
+  id: string;
+  suite: string;
+  name: string;
+  ir: {
+    schemaVersion: string;
+    id: string;
+    name: string;
+    suite: string;
+    oracleMode: string;
+    tags: string[];
+    steps: Array<Record<string, unknown>>;
+    metadata: { generatedBy?: string; recordingId?: string; correlationId?: string };
+    [key: string]: unknown;
+  };
+  status: TestStatus;
+  recordingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FlowRecord {
+  projectId: string;
+  id: string;
+  name: string;
+  ir: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ElementSummary {
+  id: string;
+  logicalId: string;
+  description: string | null;
+  role: string | null;
+  accessibleName: string | null;
+  status: string;
+  candidates: Array<{ candidate: { strategy: string; value: unknown }; meta: { source?: string } }>;
+}
+
+export interface AssertionInput {
+  target: { element?: string } | { url?: true } | { title?: true };
+  check: string;
+  expected?: string | number | boolean;
+  attributeName?: string;
+  description?: string;
+}
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -228,5 +302,36 @@ export const api = {
       http(`/api/kb/nodes/${encodeURIComponent(id)}`),
     summary: (projectId: string): Promise<KbSummary> =>
       http(`/api/projects/${encodeURIComponent(projectId)}/kb/summary`),
+  },
+  recordings: {
+    state: (jobId: string): Promise<RecordingState> => http(`/api/jobs/${encodeURIComponent(jobId)}/recording`),
+    interact: (jobId: string, interaction: Record<string, unknown>): Promise<{ ok: boolean }> =>
+      http(`/api/jobs/${encodeURIComponent(jobId)}/recording/interactions`, { method: "POST", body: JSON.stringify(interaction) }),
+    stop: (jobId: string): Promise<{ ok: boolean; stopping: boolean }> =>
+      http(`/api/jobs/${encodeURIComponent(jobId)}/recording/stop`, { method: "POST" }),
+  },
+  tests: {
+    list: (projectId: string, filter: { status?: TestStatus } = {}): Promise<{ items: TestRecord[] }> => {
+      const query = new URLSearchParams();
+      if (filter.status) query.set("status", filter.status);
+      const suffix = query.toString();
+      return http(`/api/projects/${encodeURIComponent(projectId)}/tests${suffix !== "" ? `?${suffix}` : ""}`);
+    },
+    get: (projectId: string, testId: string): Promise<TestRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/tests/${encodeURIComponent(testId)}`),
+    patch: (projectId: string, testId: string, patch: { name?: string; status?: TestStatus }): Promise<TestRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/tests/${encodeURIComponent(testId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }),
+    addAssertion: (projectId: string, testId: string, assertion: AssertionInput): Promise<TestRecord> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/tests/${encodeURIComponent(testId)}/assertions`, {
+        method: "POST",
+        body: JSON.stringify(assertion),
+      }),
+    flows: (projectId: string): Promise<{ items: FlowRecord[] }> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/flows`),
+    elements: (projectId: string): Promise<{ items: ElementSummary[] }> =>
+      http(`/api/projects/${encodeURIComponent(projectId)}/elements`),
   },
 };
