@@ -49,4 +49,6 @@ export interface RecordingOptions {
   startUrl: string;
   /** Suggested namespace prefix for logical ids (e.g. the suite/page area). */
   namespace?: string;
+  /** Called for every high-level action as it is recorded (live streaming). */
+  onAction?: (action: RecordedAction) => void;
 }

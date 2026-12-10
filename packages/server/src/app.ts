@@ -8,6 +8,8 @@ import { registerEventRoutes } from "./routes/events.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerProjectRoutes } from "./routes/projects.js";
+import { registerRecordingRoutes } from "./routes/recording.js";
+import { registerTestsRoutes } from "./routes/tests.js";
 import { buildSettingsView } from "./settings-view.js";
 import type { ServerDeps } from "./types.js";
 
@@ -58,6 +60,8 @@ export function createApp(deps: ServerDeps, options: CreateAppOptions = {}): Fas
   registerAiActivityRoutes(app, deps);
   registerEventRoutes(app, deps);
   registerKnowledgeRoutes(app, deps);
+  registerRecordingRoutes(app, deps);
+  registerTestsRoutes(app, deps);
 
   const staticDir = options.staticDir;
   if (staticDir !== undefined && existsSync(staticDir)) {

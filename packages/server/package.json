@@ -20,9 +20,12 @@
     "@sentinelqa/config": "workspace:*",
     "@sentinelqa/core": "workspace:*",
     "@sentinelqa/db": "workspace:*",
+    "@sentinelqa/elements": "workspace:*",
     "@sentinelqa/explorer": "workspace:*",
     "@sentinelqa/kb": "workspace:*",
+    "@sentinelqa/recorder": "workspace:*",
     "@sentinelqa/runtime": "workspace:*",
+    "@sentinelqa/ir": "workspace:*",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"
   }

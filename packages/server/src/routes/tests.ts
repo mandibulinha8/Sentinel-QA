@@ -1,0 +1,179 @@
+import { NotFoundError, ValidationError } from "@sentinelqa/core";
+import { assertStepSchema, testIrSchema, type AssertStep, type TestIr } from "@sentinelqa/ir";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { ServiceUnavailableError } from "../errors.js";
+import type { ServerDeps } from "../types.js";
+
+/**
+ * Recorded-test review routes (instructions §12, Phase 4): list/read tests
+ * and flows, drive the review lifecycle (draft → approved → archived) and
+ * add explicit human assertions. Recorder-generated assertions stay
+ * `observed` until a QA approves them — the API never invents expectations.
+ */
+
+const addAssertionSchema = z.object({
+  target: z.union([
+    z.object({ element: z.string().min(1) }),
+    z.object({ url: z.literal(true) }),
+    z.object({ title: z.literal(true) }),
+  ]),
+  check: z.enum([
+    "visible",
+    "hidden",
+    "enabled",
+    "disabled",
+    "equals",
+    "contains",
+    "matches",
+    "count",
+    "attribute",
+    "defined",
+    "truthy",
+  ]),
+  expected: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  attributeName: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+});
+
+const patchTestSchema = z.object({
+  name: z.string().min(1).optional(),
+  status: z.enum(["draft", "approved", "archived"]).optional(),
+});
+
+export function registerTestsRoutes(app: FastifyInstance, deps: ServerDeps): void {
+  function requireTests() {
+    if (deps.tests === undefined) {
+      throw new ServiceUnavailableError("Test repository is not configured on this server");
+    }
+    return deps.tests;
+  }
+
+  function requireElements() {
+    if (deps.elements === undefined) {
+      throw new ServiceUnavailableError("Element registry is not configured on this server");
+    }
+    return deps.elements;
+  }
+
+  function requireProject(projectId: string): void {
+    if (deps.projects.get(projectId) === undefined) {
+      throw new NotFoundError(`Project ${projectId} not found`);
+    }
+  }
+
+  function requireTest(projectId: string, testId: string) {
+    const tests = requireTests();
+    const record = tests.getTest(projectId, testId);
+    if (record === undefined) throw new NotFoundError(`Test ${testId} not found in project ${projectId}`);
+    return record;
+  }
+
+  /** Recorded/generated tests of a project (filter by review status). */
+  app.get("/api/projects/:projectId/tests", async (request) => {
+    const { projectId } = request.params as { projectId: string };
+    requireProject(projectId);
+    const tests = requireTests();
+    const raw = (request.query ?? {}) as Record<string, unknown>;
+    const status = typeof raw["status"] === "string" ? raw["status"] : undefined;
+    const items = tests.listTests(projectId, status !== undefined ? { status: status as never } : {});
+    return { items };
+  });
+
+  /** One test with its full IR (steps, assertions with provenance, metadata). */
+  app.get("/api/projects/:projectId/tests/:testId", async (request) => {
+    const { projectId, testId } = request.params as { projectId: string; testId: string };
+    requireProject(projectId);
+    return requireTest(projectId, testId);
+  });
+
+  /** Review lifecycle: rename and/or move status (draft → approved → archived). */
+  app.patch("/api/projects/:projectId/tests/:testId", async (request) => {
+    const { projectId, testId } = request.params as { projectId: string; testId: string };
+    requireProject(projectId);
+    const tests = requireTests();
+    requireTest(projectId, testId);
+    const parsed = patchTestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const paths = parsed.error.issues.map((issue) => issue.path.join(".") || "(root)").join(", ");
+      throw new ValidationError(`Invalid test patch (missing/invalid: ${paths})`);
+    }
+    const updated = tests.updateTest(projectId, testId, parsed.data);
+    if (updated === undefined) throw new NotFoundError(`Test ${testId} not found`);
+    return updated;
+  });
+
+  /**
+   * Adds an explicit human assertion (instructions §12: "permitir añadir
+   * assertions explícitas"). The new step carries `approved` provenance — a
+   * person declared the expectation; observed recorder assertions stay as-is.
+   */
+  app.post("/api/projects/:projectId/tests/:testId/assertions", async (request) => {
+    const { projectId, testId } = request.params as { projectId: string; testId: string };
+    requireProject(projectId);
+    const tests = requireTests();
+    const record = requireTest(projectId, testId);
+    const parsed = addAssertionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const paths = parsed.error.issues.map((issue) => issue.path.join(".") || "(root)").join(", ");
+      throw new ValidationError(`Invalid assertion (missing/invalid: ${paths})`);
+    }
+
+    const ir = record.ir as TestIr;
+    const declared = parsed.data.target;
+    const target =
+      "element" in declared
+        ? { element: declared.element }
+        : "url" in declared
+          ? ({ url: true } as const)
+          : ({ title: true } as const);
+    const step: AssertStep = {
+      kind: "assert",
+      target,
+      check: parsed.data.check,
+      ...(parsed.data.expected !== undefined ? { expected: parsed.data.expected } : {}),
+      ...(parsed.data.attributeName !== undefined ? { attributeName: parsed.data.attributeName } : {}),
+      ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
+      provenance: {
+        source: "approved",
+        note: "Explicit assertion added by a QA during recording review",
+      },
+    };
+    // Validate the single step first (schema superRefines), then the whole IR.
+    let validatedStep: AssertStep;
+    try {
+      validatedStep = assertStepSchema.parse(step);
+      testIrSchema.parse({ ...ir, steps: [...ir.steps, validatedStep] });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        const paths = error.issues.map((issue) => issue.path.join(".") || "(root)").join(", ");
+        throw new ValidationError(`Invalid assertion (missing/invalid: ${paths})`);
+      }
+      throw error;
+    }
+    const nextIr: TestIr = { ...ir, steps: [...ir.steps, validatedStep] };
+
+    const updated = tests.updateTest(projectId, testId, { ir: nextIr });
+    if (updated === undefined) throw new NotFoundError(`Test ${testId} not found`);
+    return updated;
+  });
+
+  /** Reusable flows detected from recordings. */
+  app.get("/api/projects/:projectId/flows", async (request) => {
+    const { projectId } = request.params as { projectId: string };
+    requireProject(projectId);
+    const tests = requireTests();
+    return { items: tests.listFlows(projectId) };
+  });
+
+  /** Element registry entries of a project (review evidence for recordings). */
+  app.get("/api/projects/:projectId/elements", async (request) => {
+    const { projectId } = request.params as { projectId: string };
+    requireProject(projectId);
+    const elements = requireElements();
+    const raw = (request.query ?? {}) as Record<string, unknown>;
+    const status = typeof raw["status"] === "string" ? raw["status"] : undefined;
+    const items = elements.listByProject(projectId, status !== undefined ? { status: status as never } : {});
+    return { items };
+  });
+}

@@ -1,5 +1,6 @@
 import { newId, nowIso } from "@sentinelqa/core";
 import type { ElementInput } from "@sentinelqa/compiler";
+import type { RecordedElement } from "@sentinelqa/browser";
 import type { Flow, Step, TestIr } from "@sentinelqa/ir";
 import type { IdentifiedTarget, Recording, RecordedAction } from "./types.js";
 
@@ -27,8 +28,18 @@ export interface ConversionResult {
   test: TestIr;
   elements: ElementInput[];
   flows: Flow[];
+  /** Raw semantic evidence per registered element (for registry/KB provenance). */
+  elementEvidence: ElementEvidence[];
   /** Non-fatal warnings (unidentifiable elements, weak oracles, …). */
   diagnostics: string[];
+}
+
+/** Semantic evidence captured for one registered element. */
+export interface ElementEvidence {
+  logicalId: string;
+  element: RecordedElement;
+  /** URL where the element was first seen during the recording (if known). */
+  url: string | null;
 }
 
 /** Normalized signature for repeated-subsequence detection (values ignored). */
@@ -74,13 +85,22 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
   const { recording } = options;
   const diagnostics: string[] = [];
 
-  // 1. Collect unique element targets (by stable key), preserving first-seen order.
+  // 1. Collect unique element targets (by stable key), preserving first-seen
+  // order, plus the URL each element was first seen on (for KB provenance).
   const targetsByKey = new Map<string, IdentifiedTarget>();
-  const collect = (action: RecordedAction): void => {
-    if (action.kind === "navigate" || action.kind === "submit") return;
-    if (!targetsByKey.has(action.target.key)) targetsByKey.set(action.target.key, action.target);
-  };
-  for (const action of recording.actions) collect(action);
+  const urlByKey = new Map<string, string>();
+  let currentUrl: string | null = null;
+  for (const action of recording.actions) {
+    if (action.kind === "navigate") {
+      currentUrl = action.url;
+      continue;
+    }
+    if (action.kind === "submit") continue;
+    if (!targetsByKey.has(action.target.key)) {
+      targetsByKey.set(action.target.key, action.target);
+      if (currentUrl !== null) urlByKey.set(action.target.key, currentUrl);
+    }
+  }
 
   // 2. Assign unique logical ids (dedupe collisions with numeric suffixes).
   const usedLogicalIds = new Set<string>();
@@ -215,6 +235,7 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
 
   // 6. Elements for the registry (evidence = strict candidates, source recorder).
   const elements: ElementInput[] = [];
+  const elementEvidence: ElementEvidence[] = [];
   for (const [key, target] of targetsByKey) {
     const logicalId = logicalIdByKey.get(key) ?? target.logicalId;
     if (target.candidates.length === 0) {
@@ -224,6 +245,11 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
       logicalId,
       description: target.element.accessibleName ?? target.element.name ?? logicalId,
       candidates: target.candidates,
+    });
+    elementEvidence.push({
+      logicalId,
+      element: target.element,
+      url: urlByKey.get(key) ?? null,
     });
   }
 
@@ -248,7 +274,7 @@ export function convertRecording(options: ConvertOptions): ConversionResult {
     },
   };
 
-  return { test, elements, flows, diagnostics };
+  return { test, elements, flows, elementEvidence, diagnostics };
 }
 
 /** Maps one recorded action to an IR step (null when it carries no step). */

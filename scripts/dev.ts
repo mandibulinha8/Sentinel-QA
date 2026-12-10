@@ -18,8 +18,10 @@ import { loadConfig } from "../packages/config/src/index.js";
 import {
   closeDatabase,
   createAiCallsRepository,
+  createElementsRepository,
   createJobsRepository,
   createProjectsRepository,
+  createTestsRepository,
   migrate,
   openDatabase,
 } from "../packages/db/src/index.js";
@@ -27,6 +29,7 @@ import { createKbRepository } from "../packages/kb/src/index.js";
 import { JobManager } from "../packages/runtime/src/index.js";
 import { createApp } from "../packages/server/src/app.js";
 import { registerExplorationHandler } from "../packages/server/src/jobs/exploration.js";
+import { registerRecordingHandler } from "../packages/server/src/jobs/recording.js";
 import { createAiService } from "../packages/ai/src/index.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -41,6 +44,12 @@ async function main(): Promise<void> {
   const jobs = createJobsRepository(db);
   const aiCalls = createAiCallsRepository(db);
   const kb = createKbRepository(db);
+  const tests = createTestsRepository(db);
+  const elements = createElementsRepository(db, {
+    enabledStrategies: config.locatorPolicy.enabledStrategies,
+    ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
+    forbidFragile: config.locatorPolicy.forbidFragile,
+  });
 
   const jobManager = new JobManager({
     jobs,
@@ -65,11 +74,20 @@ async function main(): Promise<void> {
 
   // Exploration job handler: deterministic core + optional AI reasoning.
   registerExplorationHandler(jobManager, { db, aiService });
+  // Recording job handler: live RecorderSession + conversion + persistence.
+  registerRecordingHandler(jobManager, {
+    db,
+    policy: {
+      enabledStrategies: config.locatorPolicy.enabledStrategies,
+      ambiguityPolicy: config.locatorPolicy.ambiguityPolicy,
+      forbidFragile: config.locatorPolicy.forbidFragile,
+    },
+  });
 
   const webDist = join(ROOT, "apps", "web", "dist");
   const hasBuiltUi = existsSync(join(webDist, "index.html"));
   const app = createApp(
-    { config, projects, jobs, aiCalls, jobManager, kb },
+    { config, projects, jobs, aiCalls, jobManager, kb, tests, elements },
     hasBuiltUi ? { staticDir: webDist } : {},
   );
   await jobManager.start();

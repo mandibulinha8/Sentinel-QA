@@ -16,6 +16,8 @@
     { "path": "../kb" },
     { "path": "../browser" },
     { "path": "../explorer" },
+    { "path": "../recorder" },
+    { "path": "../ir" },
     { "path": "../runtime" }
   ]
 }

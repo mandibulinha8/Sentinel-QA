@@ -433,12 +433,21 @@ importers:
       '@sentinelqa/db':
         specifier: workspace:*
         version: link:../db
+      '@sentinelqa/elements':
+        specifier: workspace:*
+        version: link:../elements
       '@sentinelqa/explorer':
         specifier: workspace:*
         version: link:../explorer
+      '@sentinelqa/ir':
+        specifier: workspace:*
+        version: link:../ir
       '@sentinelqa/kb':
         specifier: workspace:*
         version: link:../kb
+      '@sentinelqa/recorder':
+        specifier: workspace:*
+        version: link:../recorder
       '@sentinelqa/runtime':
         specifier: workspace:*
         version: link:../runtime

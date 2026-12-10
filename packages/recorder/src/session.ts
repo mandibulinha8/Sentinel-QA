@@ -23,6 +23,7 @@ export class RecorderSession {
   readonly startUrl: string;
   readonly namespace: string | undefined;
   readonly session: BrowserSession;
+  readonly #onAction: ((action: RecordedAction) => void) | undefined;
 
   readonly #actions: RecordedAction[] = [];
   readonly #pages: string[] = [];
@@ -37,8 +38,15 @@ export class RecorderSession {
     this.startUrl = options.startUrl;
     this.namespace = options.namespace;
     this.recordingId = recordingId;
+    this.#onAction = options.onAction;
     this.#startedAt = nowIso();
     this.#lastUrl = lastUrl;
+  }
+
+  /** Single write path: records an action and notifies the live-stream hook. */
+  #push(action: RecordedAction): void {
+    this.#actions.push(action);
+    this.#onAction?.(action);
   }
 
   /**
@@ -52,7 +60,7 @@ export class RecorderSession {
     this.#flushPendingFills();
     this.#lastUrl = url;
     this.#pages.push(url);
-    this.#actions.push({ kind: "navigate", url, at });
+    this.#push({ kind: "navigate", url, at });
   }
 
   /** Opens a browser session, navigates to `startUrl` and starts recording. */
@@ -63,7 +71,7 @@ export class RecorderSession {
     const recordingId = newId("rec");
     const recorder = new RecorderSession(session, options, recordingId, currentUrl);
     recorder.#pages.push(currentUrl);
-    recorder.#actions.push({ kind: "navigate", url: currentUrl, at: nowIso() });
+    recorder.#push({ kind: "navigate", url: currentUrl, at: nowIso() });
     // Track page transitions (full loads AND same-document hash routes).
     session.page.on("framenavigated", (frame) => {
       if (frame === session.page.mainFrame()) recorder.#recordNavigation(frame.url(), nowIso());
@@ -88,7 +96,7 @@ export class RecorderSession {
 
   #flushPendingFills(): void {
     for (const [key, pending] of this.#pendingFills) {
-      this.#actions.push({ kind: "fill", target: pending.target, value: pending.value, at: pending.at });
+      this.#push({ kind: "fill", target: pending.target, value: pending.value, at: pending.at });
       this.#pendingFills.delete(key);
     }
   }
@@ -106,7 +114,7 @@ export class RecorderSession {
         if (role === "checkbox" || role === "radio") return; // the change event records it
         this.#flushPendingFills();
         if (isFocusOnlyTarget(event.element)) return; // focus-only noise; fills record the interaction
-        this.#actions.push({ kind: "click", target: this.#identify(event.element), at: event.at });
+        this.#push({ kind: "click", target: this.#identify(event.element), at: event.at });
         break;
       }
       case "input": {
@@ -118,24 +126,24 @@ export class RecorderSession {
         const key = stableKey(event.element);
         if (role === "combobox" || role === "listbox" || event.element.tag === "select") {
           this.#flushPendingFills();
-          this.#actions.push({ kind: "select", target: this.#identify(event.element), value: event.value, at: event.at });
+          this.#push({ kind: "select", target: this.#identify(event.element), value: event.value, at: event.at });
         } else if (isChoice) {
           this.#flushPendingFills();
-          this.#actions.push({ kind: "check", target: this.#identify(event.element), checked: event.checked === true, at: event.at });
+          this.#push({ kind: "check", target: this.#identify(event.element), checked: event.checked === true, at: event.at });
         } else {
           const pending = this.#pendingFills.get(key);
           if (pending !== undefined) {
             this.#pendingFills.delete(key);
-            this.#actions.push({ kind: "fill", target: pending.target, value: pending.value, at: event.at });
+            this.#push({ kind: "fill", target: pending.target, value: pending.value, at: event.at });
           } else {
-            this.#actions.push({ kind: "fill", target: this.#identify(event.element), value: event.value, at: event.at });
+            this.#push({ kind: "fill", target: this.#identify(event.element), value: event.value, at: event.at });
           }
         }
         break;
       }
       case "submit": {
         this.#flushPendingFills();
-        this.#actions.push({ kind: "submit", form: event.form, at: event.at });
+        this.#push({ kind: "submit", form: event.form, at: event.at });
         break;
       }
     }
