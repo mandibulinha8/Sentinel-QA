@@ -1,41 +1,42 @@
 # SentinelQA Reference App
 
-Aplicación web de referencia para desarrollar y evaluar objetivamente el framework
-(ver `docs/adr/ADR-0010-benchmark-strategy.md`). ERPNext sigue siendo el benchmark
-principal real; esta app es el entorno de desarrollo/CI determinista.
+Reference web app used to develop and objectively evaluate the framework
+(see `docs/adr/ADR-0010-benchmark-strategy.md`). ERPNext remains the main real-world
+benchmark; this app is the deterministic development/CI environment.
 
-## Funcionalidades
+## Features
 
-- **Login** con validación, errores accesibles (`role=alert`) y sesión en sessionStorage.
-  Cuentas demo: `admin@reference.local / Admin#123` (rol admin) y
-  `user@reference.local / User#123` (rol user).
-- **SPA** con navegación por hash (`#/login`, `#/dashboard`, `#/profile`) y guarda de ruta.
-- **CRUD de clientes**: tabla dinámica con búsqueda, filtro de estado, creación/edición
-  en modal, borrado con confirmación en dos pasos (solo admin), validaciones del API
-  (incluido email duplicado), estados asíncronos (loading/error/retry).
-- **Permisos**: el rol `user` no ve la acción de borrado.
-- **Iframe** same-origin (`/iframe-inner.html`) con demo de eco para automatización
-  cross-frame.
+- **Login** with validation, accessible errors (`role=alert`) and a sessionStorage
+  session. Demo accounts: `admin@reference.local / Admin#123` (admin role) and
+  `user@reference.local / User#123` (user role).
+- **SPA** with hash navigation (`#/login`, `#/dashboard`, `#/profile`) and route
+  guards.
+- **Customer CRUD**: dynamic table with search, status filter, modal-based
+  create/edit, two-step delete confirmation (admin only), API validations
+  (including duplicate email) and async states (loading/error/retry).
+- **Permissions**: the `user` role does not see the delete action.
+- **Same-origin iframe** (`/iframe-inner.html`) with an echo demo for cross-frame
+  automation.
 
-## Convenciones de identidad semántica
+## Semantic identity conventions
 
-- `data-testid` estables en todos los interactivos (`login.email`, `customers.add`,
+- Stable `data-testid` on every interactive element (`login.email`, `customers.add`,
   `customer-form.submit`, …).
-- Roles accesibles y labels (`<label htmlFor>`), `role="alert"`/`role="status"` en
-  mensajes, `aria-live` en el eco del iframe.
-- Datos deterministas: seeds fijos, latencia simulada de 250 ms.
+- Accessible roles and labels (`<label htmlFor>`), `role="alert"`/`role="status"` on
+  messages, `aria-live` on the iframe echo.
+- Deterministic data: fixed seeds, simulated 250 ms latency.
 
-## Desarrollo
+## Development
 
 ```bash
-pnpm install          # desde la raíz del monorepo
+pnpm install          # from the monorepo root
 pnpm --filter @sentinelqa/reference-app dev       # http://localhost:5173
 pnpm --filter @sentinelqa/reference-app build
 pnpm --filter @sentinelqa/reference-app preview   # http://localhost:5173
 pnpm --filter @sentinelqa/reference-app typecheck
 ```
 
-## Advertencia
+## Warning
 
-Los defectos intencionados están documentados en `KNOWN_ISSUES.md`; ese fichero no
-forma parte del contexto que recibe la IA del framework durante las evaluaciones.
+Intentional defects are documented in `KNOWN_ISSUES.md`; that file is deliberately
+never part of the context the framework's AI receives during evaluations.
