@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1",
+  "dataDir": "./data",
+  "log": { "level": "info" },
+  "server": { "host": "127.0.0.1", "port": 8080 },
+  "browser": {
+    "defaultBrowser": "chromium",
+    "headless": true,
+    "viewport": { "width": 1440, "height": 900 },
+    "captureTraces": true,
+    "captureScreenshots": true,
+    "captureConsole": true,
+    "actionTimeoutMs": 15000,
+    "navigationTimeoutMs": 30000
+  },
+  "locatorPolicy": {
+    "enabledStrategies": ["testid", "role", "label", "id", "attribute", "css"],
+    "allowAiAssisted": false,
+    "forbidFragile": true,
+    "ambiguityPolicy": "flag"
+  },
+  "budgets": {
+    "defaultMaxActions": 200,
+    "defaultMaxMinutes": 30,
+    "defaultMaxTokens": 200000,
+    "defaultMaxDepth": 10,
+    "maxConcurrentJobs": 2
+  },
+  "ai": {
+    "providers": [
+      {
+        "id": "local",
+        "name": "Local OpenAI-compatible endpoint",
+        "kind": "openai-compatible",
+        "baseUrl": "http://localhost:11434/v1",
+        "apiKeyEnv": "SENTINELQA_LOCAL_API_KEY",
+        "timeoutMs": 60000,
+        "maxRetries": 2,
+        "concurrency": 2
+      }
+    ],
+    "models": [
+      {
+        "id": "reasoning-model",
+        "modelId": "your-reasoning-model-id",
+        "providerId": "local",
+        "roles": ["reasoning"],
+        "contextWindow": 32768,
+        "maxOutputTokens": 4096,
+        "temperature": 0.2,
+        "capabilities": { "structuredOutput": "json_schema", "vision": false, "toolCalling": true }
+      }
+    ],
+    "defaultRoles": { "reasoning": "reasoning-model" }
+  },
+  "security": {
+    "masterKeyEnv": "SENTINELQA_MASTER_KEY",
+    "allowGeneratedMasterKey": true
+  }
+}

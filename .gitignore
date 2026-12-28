@@ -28,6 +28,12 @@ secrets/
 logs/
 *.log
 
+# Local workspace config (commit sentinelqa.config.example.json instead)
+sentinelqa.config.json
+
+# Working documents (specs/progress notes — stay on disk, not published)
+INSTRUCTIONS.md
+
 # Editors / OS
 .vscode/*
 !.vscode/extensions.json
